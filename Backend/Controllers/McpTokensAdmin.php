@@ -365,7 +365,7 @@ class McpTokensAdmin extends IndexAdmin
         // Одинарні лапки: оболонка не підставляє змінну, і в конфіг Claude Code потрапляє ${OKAY_MCP_TOKEN},
         // яку він розкриває сам під час запуску. Подвійні лапки поклали б туди сам токен.
         $this->design->assign('command_claude', 'claude mcp add --transport http --scope user okay ' . $url . " --header 'Authorization: Bearer \${OKAY_MCP_TOKEN}'");
-        $this->design->assign('command_codex', "[mcp_servers.okay]\nurl = \"" . $url . "\"\nbearer_token_env_var = \"OKAY_MCP_TOKEN\"");
+        $this->design->assign('command_codex', 'codex mcp add okay --url ' . $url . ' --bearer-token-env-var OKAY_MCP_TOKEN');
 
         $this->response->addHeader('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         $this->response->addHeader('Pragma: no-cache');

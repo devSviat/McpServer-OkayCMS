@@ -51,9 +51,11 @@
             <p class="mcp_lead">{if $revoked_count}{$btr->sviat_mcp__no_active_tokens|escape}{else}{$btr->sviat_mcp__no_tokens|escape}{/if}</p>
             <p>{$btr->sviat_mcp__intro_text|escape}</p>
             <ol class="mcp_steps">
+                {if !$server_enabled}
+                    <li>{$btr->sviat_mcp__step_server_on|escape}</li>
+                {/if}
                 <li><a href="{url controller='Sviat.McpServer.McpTokensAdmin' view='create'}">{$btr->sviat_mcp__step_create|escape}</a></li>
                 <li>{$btr->sviat_mcp__step_copy|escape}</li>
-                <li>{$btr->sviat_mcp__step_paste|escape}</li>
             </ol>
         </div>
     {/if}

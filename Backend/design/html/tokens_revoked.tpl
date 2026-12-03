@@ -3,7 +3,7 @@
 <div class="row">
     <div class="col-lg-12 col-md-12">
         <div class="wrap_heading">
-            <div class="box_heading heading_page">{$btr->sviat_mcp__revoked_title|escape}{if $revoked_count} - {$revoked_count|escape}{/if}</div>
+            <div class="box_heading heading_page">{$btr->sviat_mcp__revoked_title|escape}{if $revoked_count} ({$revoked_count|escape}){/if}</div>
             <div class="box_btn_heading">
                 <a class="btn btn_small btn_border-info" href="{url controller='Sviat.McpServer.McpTokensAdmin' view=null page=null}">{$btr->sviat_mcp__back_to_list|escape}</a>
             </div>

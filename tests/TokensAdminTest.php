@@ -279,7 +279,11 @@ class TokensAdminTest extends TestCase
             $this->assigned['command_claude'],
             'змінна в одинарних лапках: розкриває її Claude Code, а не оболонка',
         );
-        $this->assertStringContainsString('bearer_token_env_var = "OKAY_MCP_TOKEN"', $this->assigned['command_codex']);
+        $this->assertSame(
+            'codex mcp add okay --url http://shop.example/mcp --bearer-token-env-var OKAY_MCP_TOKEN',
+            $this->assigned['command_codex'],
+            'Codex отримує назву змінної, а не сам токен',
+        );
         $this->assertStringNotContainsString(self::PLAINTEXT, $this->assigned['command_claude'] . $this->assigned['command_codex']);
     }
 
