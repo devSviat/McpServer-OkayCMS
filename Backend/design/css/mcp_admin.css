@@ -1,0 +1,110 @@
+/* Токени --ok-* є лише на форку; на стоку працюють значення після коми. */
+.mcp_lead { margin: 0 0 12px; font-size: 15px; max-width: 860px; }
+.mcp_hint { display: block; margin: 4px 0 0; font-size: 13px; color: var(--ok-ink-soft, #545b62); max-width: 860px; }
+.mcp_h { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.mcp_label { margin: 12px 0 4px; }
+.mcp_sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mcp_code, .mcp_command, .mcp_token { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mcp_code { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+
+.mcp_steps { margin: 0 0 12px; padding-left: 20px; max-width: 860px; }
+.mcp_steps li { margin: 0 0 4px; }
+.mcp_endpoint { margin: 12px 0 0; }
+.mcp_endpoint .mcp_code { font-size: 14px; }
+
+.mcp_revoked_link { margin: 16px 0 0; }
+.mcp_box_head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.mcp_box_head .mcp_h { margin: 0; }
+
+.mcp_alert { max-width: 860px; margin: 12px 0 0; }
+.mcp_alert[hidden] { display: none; }
+
+/* Колонки списку: базова сітка okay_list задає ширини лише для своїх сторінок. */
+.mcp_list { text-align: left; }
+.mcp_list .okay_list_heading, .mcp_list .okay_list_boding { flex: 1 1 0; min-width: 0; }
+.mcp_list .okay_list_boding { word-break: normal; overflow-wrap: break-word; line-height: 1.45; }
+.mcp_list .mcp_col--name, .mcp_list .mcp_col--used { flex-grow: 1.4; }
+.mcp_list .mcp_col--status { flex-grow: 0.8; }
+.mcp_list .mcp_col--scopes { flex-grow: 2.4; }
+.mcp_list .mcp_col--wide { flex-grow: 1.5; }
+.mcp_list .mcp_col--widest { flex-grow: 2.5; }
+.mcp_list .mcp_col--action { flex: 0 0 160px; padding-right: 20px; text-align: right; }
+.mcp_list .tag { margin: 2px 4px 2px 0; }
+.mcp_list .okay_list_body_item.mcp_row--revoked, .mcp_list .okay_list_body_item.mcp_row--expired { color: var(--ok-ink-muted, #676e75); }
+@media (max-width: 991px) {
+    .mcp_list .okay_list_head { display: none; }
+    .mcp_list .okay_list_row { flex-wrap: wrap; align-items: flex-start; }
+    .mcp_list .okay_list_boding { flex: 1 1 40%; }
+    .mcp_list .okay_list_boding[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--ok-ink-muted, #676e75); }
+    .mcp_list .mcp_col--name, .mcp_list .mcp_col--scopes, .mcp_list .mcp_col--widest { flex-basis: 100%; }
+    .mcp_list .mcp_col--action { flex: 1 1 100%; text-align: left; }
+}
+
+/* Розділ, що згортається: заголовок-кнопка зі стрілкою праворуч, як .heading_box з .toggle_arrow_wrap ядра. */
+.mcp_toggle { margin: 0 0 18px; border-top: 1px solid var(--ok-line, #e4e6e9); border-bottom: 1px solid var(--ok-line, #e4e6e9); }
+.mcp_toggle_head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 0; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.mcp_toggle_arrow { display: inline-flex; flex-shrink: 0; color: var(--ok-accent, #005893); }
+.mcp_toggle .toggle_body_wrap { padding: 4px 0 2px; }
+/* Кільце фокуса ядра стоїть лише на шевроні (у ядрі фокусується посилання зі стрілкою), а не на всьому рядку. */
+.mcp_toggle_head:focus-visible { outline: none; }
+.mcp_toggle_head:focus-visible .mcp_toggle_arrow { outline: 2px solid var(--ok-accent, #005893); outline-offset: 2px; }
+.mcp_toggle--inline { margin: 0 0 4px; border: 0; }
+.mcp_toggle--inline .mcp_toggle_head { display: inline-flex; justify-content: flex-start; gap: 4px; width: auto; padding: 0; font-weight: 500; color: var(--ok-accent, #005893); }
+.mcp_toggle--inline .mcp_toggle_arrow svg { width: 16px; height: 16px; }
+
+.mcp_form { max-width: 720px; }
+.mcp_field { margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.mcp_field legend { margin-bottom: 0; font-size: inherit; border: 0; }
+.mcp_narrow { max-width: 320px; }
+
+/* Системний чекбокс із підписом: квадрат малює .okay_ckeckbox::before, тут лише розкладка картки.
+   Ядро ховає input через display:none, і тоді до чекбокса не дістатися з клавіатури. */
+.mcp_check { position: relative; margin: 8px 0 0; }
+.mcp_check .hidden_check { display: block; position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
+.mcp_check .okay_ckeckbox { display: flex; align-items: flex-start; width: auto; height: auto; margin: 0; padding: 10px 12px; text-align: left; font-weight: normal; cursor: pointer; border: 1px solid var(--ok-line, #e4e6e9); border-radius: var(--ok-radius-control, 6px); }
+.mcp_check .okay_ckeckbox::before { margin-top: 1px; flex-shrink: 0; }
+.mcp_check input:checked + .okay_ckeckbox { border-color: var(--ok-accent, #005893); background: var(--ok-accent-soft, #e6f0f7); }
+.mcp_check input:focus-visible + .okay_ckeckbox { outline: 2px solid var(--ok-accent, #005893); outline-offset: 2px; }
+.mcp_check_text { min-width: 0; }
+.mcp_option_title { display: block; font-weight: 600; }
+
+.mcp_switch { gap: 10px; }
+.mcp_switch .switch_label { margin: 0; font-weight: 600; }
+.mcp_unit { display: flex; align-items: center; gap: 8px; max-width: 320px; }
+.mcp_unit span { white-space: nowrap; color: var(--ok-ink-soft, #545b62); }
+
+/* Невидимий другий підпис тримає ширину кнопки, щоб «Скопійовано» не зсувало поле поруч. */
+.mcp_copy { flex-direction: column; justify-content: center; }
+.mcp_copy::after { content: attr(data-copied); height: 0; overflow: hidden; visibility: hidden; }
+.mcp_token_row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.mcp_token { flex: 1 1 240px; min-width: 0; font-size: 15px; }
+.mcp_guide { margin: 0; padding-left: 20px; }
+.mcp_guide > li { margin-bottom: 20px; }
+.mcp_guide > li:last-child { margin-bottom: 0; }
+.mcp_command_row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.mcp_command { flex: 1 1 240px; min-width: 0; display: block; padding: 10px 12px; white-space: pre-wrap; word-break: break-all; background: var(--ok-sunken, #fafbfc); border: 1px solid var(--ok-line-strong, #c8ccd0); border-radius: var(--ok-radius-control, 6px); color: var(--ok-ink, #23272b); font-size: 13px; }
+
+.mcp_filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.mcp_filter { flex: 1 1 200px; min-width: 0; }
+.mcp_filter--buttons { flex: 0 0 auto; display: flex; gap: 8px; }
+.mcp_pre { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; max-height: 240px; overflow: auto; font-size: 12px; }
+
+.mcp_server { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.mcp_server_text { min-width: 0; }
+.mcp_server_text .mcp_hint { margin-top: 2px; }
+.mcp_server_state { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.mcp_dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--ok-control-line, #8a8f95); }
+.mcp_dot--on { border-color: var(--ok-success, #227d3a); background: var(--ok-success, #227d3a); }
+.mcp_server_actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mcp_server_actions form { margin: 0; }
+.mcp_intro .mcp_lead { font-weight: 600; }
+.mcp_intro p { max-width: 860px; }
+.mcp_intro .mcp_steps { margin-bottom: 0; }
+@media (max-width: 767px) {
+    .mcp_server_actions, .mcp_server_actions form, .mcp_server_actions form .btn { width: 100%; }
+}
+
+/* «Показати все» ядра безумовне, а журнал довший за одну вибірку хелпера лишається посторінковим. */
+.mcp_pagination--no_all .page-item:has(> a[href*="page=all"]) {
+    display: none;
+}
