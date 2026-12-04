@@ -39,19 +39,37 @@
             <h3 class="mcp_h">{$btr->sviat_mcp__connect_step_env|escape}</h3>
             <p class="mcp_hint">{$btr->sviat_mcp__env_text|escape}</p>
 
-            <div class="heading_label mcp_label">{$btr->sviat_mcp__env_unix|escape}</div>
+            <div class="heading_label mcp_label">{$btr->sviat_mcp__env_macos|escape}</div>
+            <p class="mcp_hint">{$btr->sviat_mcp__env_macos_open|escape}</p>
             <div class="mcp_command_row">
-                <code id="mcp_env_unix" class="mcp_command">export OKAY_MCP_TOKEN='&lt;{$btr->sviat_mcp__env_placeholder|escape}&gt;'</code>
+                <code id="mcp_open_macos" class="mcp_command">touch ~/.zshrc &amp;&amp; open -e ~/.zshrc</code>
+                <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_open_macos" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
+            </div>
+            <p class="mcp_hint">{$btr->sviat_mcp__env_macos_paste|escape}</p>
+            <div class="mcp_command_row">
+                <code id="mcp_env_macos" class="mcp_command">export OKAY_MCP_TOKEN='&lt;{$btr->sviat_mcp__env_placeholder|escape}&gt;'</code>
                 <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_token_value" data-mcp-format="export OKAY_MCP_TOKEN='%s'" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
             </div>
-            <p class="mcp_hint">{$btr->sviat_mcp__env_unix_hint|escape}</p>
+
+            <div class="heading_label mcp_label">{$btr->sviat_mcp__env_linux|escape}</div>
+            <p class="mcp_hint">{$btr->sviat_mcp__env_linux_open|escape}</p>
+            <div class="mcp_command_row">
+                <code id="mcp_open_linux" class="mcp_command">nano ~/.zshrc</code>
+                <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_open_linux" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
+            </div>
+            <p class="mcp_hint">{$btr->sviat_mcp__env_linux_paste|escape}</p>
+            <div class="mcp_command_row">
+                <code id="mcp_env_linux" class="mcp_command">export OKAY_MCP_TOKEN='&lt;{$btr->sviat_mcp__env_placeholder|escape}&gt;'</code>
+                <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_token_value" data-mcp-format="export OKAY_MCP_TOKEN='%s'" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
+            </div>
 
             <div class="heading_label mcp_label">{$btr->sviat_mcp__env_windows|escape}</div>
+            <p class="mcp_hint">{$btr->sviat_mcp__env_windows_hint|escape}</p>
             <div class="mcp_command_row">
                 <code id="mcp_env_windows" class="mcp_command">setx OKAY_MCP_TOKEN "&lt;{$btr->sviat_mcp__env_placeholder|escape}&gt;"</code>
                 <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_token_value" data-mcp-format="setx OKAY_MCP_TOKEN &quot;%s&quot;" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
             </div>
-            <p class="mcp_hint">{$btr->sviat_mcp__env_windows_hint|escape}</p>
+            <p class="mcp_hint">{$btr->sviat_mcp__env_check|escape}</p>
             <p class="mcp_hint">{$btr->sviat_mcp__env_safer_hint|escape}</p>
         </li>
         <li>
@@ -77,6 +95,11 @@
             <div class="mcp_command_row">
                 <code id="mcp_command_check" class="mcp_command">claude mcp list</code>
                 <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_command_check" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
+            </div>
+            <p class="mcp_hint">{$btr->sviat_mcp__check_codex_text|escape}</p>
+            <div class="mcp_command_row">
+                <code id="mcp_command_check_codex" class="mcp_command">codex mcp list</code>
+                <button type="button" class="btn btn_small btn_border-info fn_mcp_copy mcp_copy" data-target="#mcp_command_check_codex" data-copied="{$btr->sviat_mcp__copied|escape}">{$btr->sviat_mcp__copy|escape}</button>
             </div>
             <p class="mcp_hint">{$btr->sviat_mcp__check_text|escape}</p>
         </li>

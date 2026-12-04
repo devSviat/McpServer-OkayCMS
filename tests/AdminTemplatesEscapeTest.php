@@ -119,6 +119,52 @@ class AdminTemplatesEscapeTest extends TestCase
         $this->assertStringNotContainsString('name="enabled"', $on, 'без поля сервер вимикається');
     }
 
+    public function testEmptyListStartsWithTurningTheServerOnOnlyWhileItIsOff(): void
+    {
+        $off = $this->render('tokens.tpl', ['tokens' => [], 'server_enabled' => false, 'endpoint_url' => '/mcp']);
+        $this->assertMatchesRegularExpression('/<li>T:sviat_mcp__step_server_on<\/li>.*T:sviat_mcp__step_create.*T:sviat_mcp__step_copy/s', $off);
+
+        $on = $this->render('tokens.tpl', ['tokens' => [], 'server_enabled' => true, 'endpoint_url' => '/mcp']);
+        $this->assertStringNotContainsString('step_server_on', $on);
+        $this->assertStringContainsString('T:sviat_mcp__step_create', $on);
+    }
+
+    public function testCreatedPageOffersACheckForCodexToo(): void
+    {
+        $html = $this->render('token_created.tpl', ['created_token' => 'okmcp_x', 'command_claude' => 'c', 'command_codex' => 'x', 'server_enabled' => true]);
+
+        $this->assertMatchesRegularExpression('/T:sviat_mcp__check_codex_text.*<code id="mcp_command_check_codex" class="mcp_command">codex mcp list<\/code>/s', $html);
+    }
+
+    public function testCreatedPageGivesEachSystemACommandThatOpensTheFileAndALineWithTheToken(): void
+    {
+        $html = $this->render('token_created.tpl', ['created_token' => 'okmcp_x', 'command_claude' => 'c', 'command_codex' => 'x', 'server_enabled' => true]);
+
+        $this->assertMatchesRegularExpression('/T:sviat_mcp__env_macos_open.*touch ~\/\.zshrc &amp;&amp; open -e ~\/\.zshrc.*T:sviat_mcp__env_macos_paste/s', $html);
+        $this->assertMatchesRegularExpression('/T:sviat_mcp__env_linux_open.*>nano ~\/\.zshrc<.*T:sviat_mcp__env_linux_paste/s', $html);
+        $this->assertSame(2, substr_count($html, 'data-mcp-format="export OKAY_MCP_TOKEN=\'%s\'"'), 'рядок з токеном і для macOS, і для Linux');
+        $this->assertStringContainsString('data-mcp-format="setx OKAY_MCP_TOKEN &quot;%s&quot;"', $html);
+    }
+
+    public function testAuditLinksCatalogEntitiesToTheirAdminPages(): void
+    {
+        $row = static fn(string $type, int $id) => (object) [
+            'created_at' => '', 'ip' => '', 'token_id' => 1, 'request_id' => '', 'tool' => 'okay_products_upsert', 'status' => 'ok',
+            'entity_type' => $type, 'entity_id' => $id, 'token_name' => 't', 'tool_known' => true, 'entity_known' => true, 'changes_pretty' => '',
+        ];
+        $html = $this->render('audit.tpl', [
+            'items' => [$row('product', 5), $row('category', 6), $row('brand', 7), $row('feature', 8), $row('feature_value', 9)],
+            'filter' => ['token_id' => '', 'tool' => '', 'status' => ''], 'statuses' => ['ok'], 'token_options' => [], 'tool_names' => [],
+            'total' => 5, 'current_page' => 1, 'pages_count' => 1,
+        ]);
+
+        $this->assertStringContainsString('<a href="/admin?x=1&controller=ProductAdmin">#5</a>', $html);
+        $this->assertStringContainsString('<a href="/admin?x=1&controller=CategoryAdmin">#6</a>', $html);
+        $this->assertStringContainsString('<a href="/admin?x=1&controller=BrandAdmin">#7</a>', $html);
+        $this->assertStringContainsString('<a href="/admin?x=1&controller=FeatureAdmin">#8</a>', $html);
+        $this->assertStringContainsString(' #9</div>', $html, 'значення властивості не має власної сторінки');
+    }
+
     public function testListLinksToRevokedPageInsteadOfFoldingThem(): void
     {
         $html = $this->render('tokens.tpl', [
@@ -146,6 +192,7 @@ class AdminTemplatesEscapeTest extends TestCase
         $this->assertStringNotContainsString('name="action" value="revoke"', $html);
         $this->assertStringNotContainsString('T:sviat_mcp__col_status', $html);
         $this->assertStringContainsString('PAGES 2/2', $html);
+        $this->assertStringContainsString('T:sviat_mcp__revoked_title (21)', $html);
 
         $empty = $this->render('tokens_revoked.tpl', ['tokens' => [], 'revoked_count' => 0, 'current_page' => 1, 'pages_count' => 0]);
         $this->assertStringContainsString('T:sviat_mcp__revoked_empty', $empty);
@@ -293,7 +340,7 @@ class AdminTemplatesEscapeTest extends TestCase
         $smarty->muteUndefinedOrNullWarnings();
         $smarty->setCompileDir($this->workDir . '/c');
         $smarty->setTemplateDir([self::DIR, $this->workDir . '/t']);
-        $smarty->registerPlugin('function', 'url', static fn() => '/admin?x=1');
+        $smarty->registerPlugin('function', 'url', static fn(array $params) => '/admin?x=1' . (isset($params['controller']) ? '&controller=' . $params['controller'] : ''));
         // Design ядра (сток і форк) реєструє sprintf як модифікатор; голий Smarty 5 його не має.
         $smarty->registerPlugin('modifier', 'sprintf', sprintf(...));
         foreach ($vars as $name => $value) {
