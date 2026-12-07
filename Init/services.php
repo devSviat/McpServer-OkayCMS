@@ -3,6 +3,8 @@
 namespace Okay\Modules\Sviat\McpServer;
 
 use Aura\Sql\ExtendedPdo;
+use Okay\Admin\Helpers\BackendBlogCategoriesHelper;
+use Okay\Admin\Helpers\BackendBlogHelper;
 use Okay\Admin\Helpers\BackendBrandsHelper;
 use Okay\Admin\Helpers\BackendCategoriesHelper;
 use Okay\Admin\Helpers\BackendFeaturesHelper;
@@ -16,21 +18,27 @@ use Okay\Core\EntityFactory;
 use Okay\Core\Image;
 use Okay\Core\Languages;
 use Okay\Core\Managers;
+use Okay\Core\OkayContainer\Reference\ParameterReference as PR;
 use Okay\Core\OkayContainer\Reference\ServiceReference as SR;
 use Okay\Core\QueryFactory;
 use Okay\Core\Settings;
+use Okay\Core\Translit;
 use Okay\Modules\Sviat\McpServer\Helpers\McpAuditHelper;
+use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
+use Okay\Modules\Sviat\McpServer\Helpers\McpBlogWriter;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogWriter;
+use Okay\Modules\Sviat\McpServer\Helpers\McpImageStore;
 use Okay\Modules\Sviat\McpServer\Helpers\McpTokensHelper;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\AuthenticatorInterface;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\TokenAuthenticator;
 use Okay\Modules\Sviat\McpServer\Mcp\Pipeline;
 use Okay\Modules\Sviat\McpServer\Mcp\Protocol;
 use Okay\Modules\Sviat\McpServer\Mcp\RateLimiter;
-use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\{BrandsListTool,CategoriesTreeTool,FeaturesListTool,ProductGetTool,ProductsSearchTool,ShopInfoTool};
+use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\ImageUrlValidator;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\{BlogInfoTool,BrandsListTool,CategoriesTreeTool,FeaturesListTool,PostGetTool,PostsSearchTool,ProductGetTool,ProductsSearchTool,ShopInfoTool};
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
-use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\{BrandCreateTool,CategoryCreateTool,FeatureCreateTool,PricesUpdateTool,ProductsUpsertTool,TranslateTool,VisibilitySetTool};
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\{BlogCategoryCreateTool,BrandCreateTool,CategoryCreateTool,FeatureCreateTool,ImageSetTool,PostUpsertTool,PostVisibilitySetTool,PricesUpdateTool,ProductsUpsertTool,TranslateTool,VisibilitySetTool};
 use Psr\Log\LoggerInterface;
 
 return [
@@ -113,6 +121,54 @@ return [
         'class' => McpCatalogReader::class,
         'arguments' => [new SR(EntityFactory::class), new SR(Languages::class), new SR(Config::class)],
     ],
+    BlogInfoTool::class => [
+        'class' => BlogInfoTool::class,
+        'arguments' => [new SR(McpBlogReader::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    PostsSearchTool::class => [
+        'class' => PostsSearchTool::class,
+        'arguments' => [new SR(McpBlogReader::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    PostGetTool::class => [
+        'class' => PostGetTool::class,
+        'arguments' => [new SR(McpBlogReader::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    McpBlogReader::class => [
+        'class' => McpBlogReader::class,
+        'arguments' => [new SR(EntityFactory::class), new SR(Languages::class), new SR(Config::class)],
+    ],
+    PostUpsertTool::class => [
+        'class' => PostUpsertTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpBlogWriter::class), new SR(McpBlogReader::class), new SR(McpImageStore::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    PostVisibilitySetTool::class => [
+        'class' => PostVisibilitySetTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpBlogWriter::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    ImageSetTool::class => [
+        'class' => ImageSetTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpImageStore::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    BlogCategoryCreateTool::class => [
+        'class' => BlogCategoryCreateTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpBlogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    McpBlogWriter::class => [
+        'class' => McpBlogWriter::class,
+        'arguments' => [
+            new SR(EntityFactory::class),
+            new SR(Languages::class),
+            new SR(Settings::class),
+            new SR(UrlUniqueValidator::class),
+            new SR(BackendValidateHelper::class),
+            new SR(BackendBlogHelper::class),
+            new SR(BackendBlogCategoriesHelper::class),
+            new SR(McpCatalogReader::class),
+            new SR(McpAuditHelper::class),
+            new SR(McpCatalogWriter::class),
+            new SR(McpImageStore::class),
+        ],
+    ],
     McpCatalogWriter::class => [
         'class' => McpCatalogWriter::class,
         'arguments' => [
@@ -132,6 +188,18 @@ return [
             new SR(LoggerInterface::class),
         ],
     ],
+    McpImageStore::class => [
+        'class' => McpImageStore::class,
+        'arguments' => [
+            new SR(Config::class),
+            new SR(EntityFactory::class),
+            new SR(Translit::class),
+            new ImageUrlValidator(),
+            new SR(LoggerInterface::class),
+            null,
+            new PR('root_dir'),
+        ],
+    ],
     ToolRegistry::class => [
         'class' => ToolRegistry::class,
         'arguments' => [[]],
@@ -149,6 +217,13 @@ return [
             ['method' => 'add', 'arguments' => [new SR(PricesUpdateTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(FeatureCreateTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(TranslateTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(BlogInfoTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(PostsSearchTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(PostGetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(PostUpsertTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(BlogCategoryCreateTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(PostVisibilitySetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(ImageSetTool::class)]],
         ],
     ],
     Protocol::class => [

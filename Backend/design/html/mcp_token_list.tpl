@@ -17,7 +17,7 @@
                 {if !$revoked}<div class="okay_list_boding mcp_col--status" data-label="{$btr->sviat_mcp__col_status|escape}"><span class="tag {if $token->status == 'active'}tag-success{else}tag-warning{/if}">{if $token->status == 'active'}{$btr->sviat_mcp__status_active|escape}{else}{$btr->sviat_mcp__status_expired|escape}{/if}</span></div>{/if}
                 <div class="okay_list_boding mcp_col--scopes" data-label="{$btr->sviat_mcp__col_scopes|escape}">
                     {foreach $token->scopes as $scope}
-                        <span class="tag {if $scope.code == 'catalog:publish' && !$revoked}tag-warning{else}tag-default{/if}" title="{$scope.code|escape}">{if $scope.key}{$btr->getTranslation("sviat_mcp__scope_`$scope.key`")|escape}{else}{$scope.code|escape}{/if}</span>
+                        <span class="tag {if ($scope.code == 'catalog:publish' || $scope.code == 'blog:publish') && !$revoked}tag-warning{else}tag-default{/if}" title="{$scope.code|escape}">{if $scope.key}{$btr->getTranslation("sviat_mcp__scope_`$scope.key`")|escape}{else}{$scope.code|escape}{/if}</span>
                     {/foreach}
                 </div>
                 <div class="okay_list_boding" data-label="{$btr->sviat_mcp__col_manager|escape}">{$token->manager_login|escape}</div>

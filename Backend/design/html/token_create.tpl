@@ -51,6 +51,7 @@
                                     <span class="mcp_option_title">{$btr->getTranslation("sviat_mcp__scope_`$scope.key`")|escape}</span>
                                     <span class="mcp_hint">{$btr->getTranslation("sviat_mcp__scope_`$scope.key`_hint")|escape}</span>
                                     {if $scope.code == 'catalog:publish'}<span class="mcp_hint text_attention">{$btr->sviat_mcp__scope_catalog_publish_warning|escape}</span>{/if}
+                                    {if $scope.code == 'blog:publish'}<span class="mcp_hint text_attention">{$btr->sviat_mcp__scope_blog_publish_warning|escape}</span>{/if}
                                 {else}
                                     <span class="mcp_option_title">{$scope.code|escape}</span>
                                 {/if}

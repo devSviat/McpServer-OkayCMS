@@ -57,6 +57,18 @@ class AdminLangTest extends TestCase
         }
     }
 
+    public function testBlogScopesHaveTextsAndPublishWarning(): void
+    {
+        foreach (self::LANGS as $code) {
+            $keys = self::load($code);
+            foreach (['read', 'write', 'publish'] as $level) {
+                $this->assertArrayHasKey('sviat_mcp__scope_blog_' . $level, $keys, $code);
+                $this->assertArrayHasKey('sviat_mcp__scope_blog_' . $level . '_hint', $keys, $code);
+            }
+            $this->assertArrayHasKey('sviat_mcp__scope_blog_publish_warning', $keys, $code);
+        }
+    }
+
     public function testEveryDynamicKeyExists(): void
     {
         $expected = [];

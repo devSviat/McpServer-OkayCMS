@@ -3,16 +3,23 @@
 namespace Modules\Sviat\McpServer;
 
 use Okay\Core\OkayContainer\Reference\ServiceReference;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\BlogInfoTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\BrandsListTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CategoriesTreeTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\FeaturesListTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\PostGetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\PostsSearchTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductsSearchTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ShopInfoTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\BlogCategoryCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\BrandCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CategoryCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureCreateTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ImageSetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostUpsertTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostVisibilitySetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PricesUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductsUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\TranslateTool;
@@ -36,6 +43,13 @@ class ReadToolsRegistrationTest extends TestCase
         PricesUpdateTool::class,
         FeatureCreateTool::class,
         TranslateTool::class,
+        BlogInfoTool::class,
+        PostsSearchTool::class,
+        PostGetTool::class,
+        PostUpsertTool::class,
+        BlogCategoryCreateTool::class,
+        PostVisibilitySetTool::class,
+        ImageSetTool::class,
     ];
 
     private static function services(): array
@@ -56,7 +70,7 @@ class ReadToolsRegistrationTest extends TestCase
         }
 
         $this->assertEqualsCanonicalizing(self::TOOLS, $added);
-        $this->assertCount(13, $added);
+        $this->assertCount(20, $added);
     }
 
     public function testEveryToolHasServiceEntryWithResolvableArguments(): void

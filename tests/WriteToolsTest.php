@@ -4,7 +4,10 @@ namespace Modules\Sviat\McpServer;
 
 use Okay\Modules\Sviat\McpServer\Helpers\McpAuditHelper;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogReader;
+use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
+use Okay\Modules\Sviat\McpServer\Helpers\McpBlogWriter;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogWriter;
+use Okay\Modules\Sviat\McpServer\Helpers\McpImageStore;
 use Okay\Modules\Sviat\McpServer\Mcp\AuditEntry;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Scope;
@@ -15,6 +18,9 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\BrandCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CategoryCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureCreateTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ImageSetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostUpsertTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostVisibilitySetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PricesUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductsUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\TranslateTool;
@@ -692,6 +698,65 @@ class WriteToolsTest extends TestCase
         ]], $this->full(), $this->ctx());
 
         $this->assertSame(array_fill(0, 4, 'error'), array_column($result->structured['results'], 'status'));
+    }
+
+    public function testImageAndPostVisibilityToolsSchemasScopesAndPermissions(): void
+    {
+        $image = new ImageSetTool($this->writer, $this->createStub(McpImageStore::class), $this->audit, new NullLogger());
+        $publish = new PostVisibilitySetTool($this->writer, $this->createStub(McpBlogWriter::class), $this->audit, new NullLogger());
+
+        foreach ([$image, $publish] as $tool) {
+            $schema = $tool->inputSchema();
+            $this->assertSame(50, $schema['properties']['items']['maxItems']);
+            $this->assertObjectSchemasClosed($schema, $tool->name());
+            $this->assertTrue($tool->annotations()['destructiveHint'], $tool->name());
+        }
+        $this->assertSame(['okay_image_set', Scope::CATALOG_WRITE, ['products']], [$image->name(), $image->requiredScope(), $image->requiredPermissions()]);
+        $this->assertSame(['category', 'brand'], $image->inputSchema()['properties']['items']['items']['properties']['entity']['enum']);
+        $this->assertSame(['okay_post_visibility_set', Scope::BLOG_PUBLISH, ['blog']], [$publish->name(), $publish->requiredScope(), $publish->requiredPermissions()]);
+        $this->assertStringContainsString('public', $publish->description());
+
+        $names = static fn(Principal $p): array => array_map(static fn(ToolInterface $t): string => $t->name(), new ToolRegistry([$image, $publish])->listFor($p));
+        $this->assertSame([], $names($this->principal([Scope::BLOG_WRITE], ['blog'])));
+        $this->assertSame(['okay_post_visibility_set'], $names($this->principal([Scope::BLOG_PUBLISH], ['blog'])));
+        $this->assertSame(['okay_image_set'], $names($this->principal([Scope::CATALOG_WRITE], ['products'])));
+    }
+
+    public function testImageSetChecksEntityAndPermissionBeforeDownloading(): void
+    {
+        $store = $this->createMock(McpImageStore::class);
+        $store->expects($this->never())->method('payloadFor');
+        $tool = new ImageSetTool($this->writer, $store, $this->audit, new NullLogger());
+        $url = 'https://cdn.example.com/a.png';
+
+        $result = $tool->call(['items' => [
+            ['entity' => 'category', 'id' => 6, 'url' => $url],
+            ['entity' => 'product', 'id' => 5, 'url' => $url],
+            ['entity' => 'post', 'id' => 5, 'url' => $url],
+            ['entity' => 'brand', 'id' => 0, 'url' => $url],
+            ['entity' => 'brand', 'id' => 1, 'url' => $url, 'visible' => true],
+        ]], $this->principal([Scope::CATALOG_WRITE], ['products', 'brands']), $this->ctx());
+
+        $this->assertSame(['denied', 'error', 'error', 'error', 'error'], array_column($result->structured['results'], 'status'));
+        $this->assertStringContainsString('okay_products_upsert', implode(' ', $result->structured['results'][1]['errors']));
+        $this->assertSame(AuditEntry::STATUS_DENIED, $this->entries[0]->status);
+        $this->assertSame(['category', 'unknown', 'unknown', 'brand', 'brand'], array_map(static fn(AuditEntry $e): ?string => $e->entityType, $this->entries));
+    }
+
+    public function testPostUpsertRefusesTwoImageSourcesWithoutWriting(): void
+    {
+        $blogWriter = $this->createMock(McpBlogWriter::class);
+        $blogWriter->expects($this->never())->method('upsertPost');
+        $store = $this->createMock(McpImageStore::class);
+        $store->expects($this->never())->method('payloadFor');
+        $tool = new PostUpsertTool($this->writer, $blogWriter, $this->createStub(McpBlogReader::class), $store, $this->audit, new NullLogger());
+
+        $result = $tool->call(['items' => [
+            ['name' => 'X', 'image' => ['url' => 'https://cdn.example.com/a.png', 'data_base64' => 'AAAA', 'filename' => 'a.png']],
+        ]], $this->principal([Scope::BLOG_WRITE], ['blog']), $this->ctx());
+
+        $this->assertSame('error', $result->structured['results'][0]['status']);
+        $this->assertStringContainsString('exactly one source', implode(' ', $result->structured['results'][0]['errors']));
     }
 
     public function testBrandCreate(): void

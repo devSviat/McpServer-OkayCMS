@@ -21,7 +21,7 @@ class McpAuditAdmin extends IndexAdmin
         AuditEntry::STATUS_DENIED,
         AuditEntry::STATUS_DRY_RUN,
     ];
-    public const array ENTITY_TYPES = ['product', 'category', 'brand', 'feature', 'feature_value'];
+    public const array ENTITY_TYPES = ['product', 'category', 'brand', 'feature', 'feature_value', 'post', 'blog_category'];
     private const string TEMPLATE = 'audit.tpl';
     private const string READS_TEMPLATE = 'audit_reads.tpl';
 
