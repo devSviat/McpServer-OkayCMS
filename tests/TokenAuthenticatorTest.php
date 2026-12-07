@@ -276,8 +276,11 @@ class TokenAuthenticatorTest extends TestCase
 
     public function testScopeConstants(): void
     {
-        $this->assertSame(['catalog:read', 'catalog:write', 'prices:write', 'stock:write', 'catalog:publish'], Scope::ALL);
+        $this->assertSame(
+            ['catalog:read', 'catalog:write', 'prices:write', 'stock:write', 'catalog:publish', 'blog:read', 'blog:write', 'blog:publish'],
+            Scope::ALL,
+        );
         $this->assertSame(Scope::ALL, array_keys(Scope::REQUIRED_MANAGER_PERMISSION));
-        $this->assertSame(['products'], array_values(array_unique(Scope::REQUIRED_MANAGER_PERMISSION)));
+        $this->assertSame(['products', 'products', 'products', 'products', 'products', 'blog', 'blog', 'blog'], array_values(Scope::REQUIRED_MANAGER_PERMISSION));
     }
 }

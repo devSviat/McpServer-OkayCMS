@@ -35,7 +35,7 @@ abstract class AbstractReadTool implements ToolInterface
         return ['readOnlyHint' => true, 'idempotentHint' => true];
     }
 
-    final public function requiredScope(): string
+    public function requiredScope(): string
     {
         return Scope::CATALOG_READ;
     }

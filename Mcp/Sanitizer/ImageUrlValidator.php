@@ -77,7 +77,40 @@ class ImageUrlValidator
         }, $part) ?? $part;
     }
 
+    /** For a URL the shop will store under its own file name: also checks that name. */
     public function check(string $url): ?string
+    {
+        return $this->error($url, true);
+    }
+
+    /**
+     * The address to connect to for a download whose file name comes from the content, not the URL.
+     * Every resolved address must be public; the caller pins the connection to the one returned.
+     *
+     * @throws \InvalidArgumentException with the same wording as check()
+     */
+    public function pinnedAddress(string $url): string
+    {
+        $error = $this->error($url, false);
+        if ($error !== null) {
+            throw new \InvalidArgumentException($error);
+        }
+
+        $host = strtolower(rtrim((string) parse_url($url, PHP_URL_HOST), '.'));
+        if (self::isIpLiteral($host)) {
+            return trim($host, '[]');
+        }
+        $addresses = $this->resolved[$host] ?? [];
+        foreach ($addresses as $address) {
+            if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+                return $address;
+            }
+        }
+
+        return $addresses[0] ?? throw new \InvalidArgumentException('host does not resolve; check the domain name');
+    }
+
+    private function error(string $url, bool $storedUnderUrlName): ?string
     {
         if ($url === '' || strlen($url) > self::MAX_LENGTH) {
             return 'must be a non-empty URL of at most ' . self::MAX_LENGTH . ' characters';
@@ -102,7 +135,7 @@ class ImageUrlValidator
         }
 
         $host = strtolower(rtrim($parts['host'], '.'));
-        $error = self::hostError($host) ?? self::pathError($parts);
+        $error = self::hostError($host) ?? ($storedUnderUrlName ? self::pathError($parts) : null);
         if ($error !== null || self::isIpLiteral($host)) {
             return $error;
         }

@@ -290,4 +290,30 @@ class ImageUrlValidatorTest extends TestCase
         $this->assertNull($validator->check('https://93.184.216.34/a.jpg'));
         $this->assertSame(['cdn.example.com'], $asked);
     }
+
+    public function testPinnedAddressNeedsNoImageExtensionButKeepsHostRules(): void
+    {
+        $this->assertSame('93.184.216.34', self::validator(['2606:2800:220:1:248:1893:25c8:1946', '93.184.216.34'])->pinnedAddress('https://cdn.example.com/render?id=7'));
+        $this->assertSame('2606:2800:220:1:248:1893:25c8:1946', self::validator(['2606:2800:220:1:248:1893:25c8:1946'])->pinnedAddress('https://cdn.example.com/a'));
+        $this->assertSame('93.184.216.34', self::validator(null)->pinnedAddress('https://93.184.216.34/a.php'));
+        $this->assertSame('2606:2800:220:1:248:1893:25c8:1946', self::validator(null)->pinnedAddress('https://[2606:2800:220:1:248:1893:25c8:1946]/x'));
+    }
+
+    public static function unpinnable(): iterable
+    {
+        yield 'http' => ['http://cdn.example.com/a', 'must use https'];
+        yield 'other port' => ['https://cdn.example.com:8443/a', 'must use port 443'];
+        yield 'loopback' => ['https://127.0.0.1/a', 'points to a private or reserved address, or writes the IP in a non-standard form'];
+        yield 'internal suffix' => ['https://cdn.internal/a', 'host must not be in an internal or reserved domain'];
+        yield 'one private address among public ones' => ['https://cdn.example.com/a', 'host resolves to a private or reserved address; use a public image host'];
+    }
+
+    #[DataProvider('unpinnable')]
+    public function testPinnedAddressRefusesWithTheCheckWording(string $url, string $message): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        self::validator(['93.184.216.34', '10.0.0.5'])->pinnedAddress($url);
+    }
 }

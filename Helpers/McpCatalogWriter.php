@@ -228,6 +228,19 @@ class McpCatalogWriter
         return ExtenderFacade::execute(__METHOD__, $ids, func_get_args());
     }
 
+    /**
+     * Для письма поза каталогом (блог): той самий лок, транзакція й перехоплення помилок елемента,
+     * щоб будь-які записи модуля не перетиналися.
+     *
+     * @param callable(): ItemResult $work
+     */
+    public function atomic(int $index, callable $work, bool $commit): ItemResult
+    {
+        $result = $this->guarded($index, fn(): ItemResult => $this->atomically($work, $commit));
+
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
+    }
+
     /** @param callable(): ItemResult $work */
     private function guarded(int $index, callable $work): ItemResult
     {
@@ -1338,8 +1351,11 @@ class McpCatalogWriter
         return $this->settings->get('global_unique_url') && !$this->urlUniqueValidator->validateGlobal($url, ProductsEntity::class, null);
     }
 
-    /** @param callable(string): bool $taken */
-    private function uniqueUrl(string $name, callable $taken): string
+    /**
+     * @param callable(string): bool $taken
+     * @throws WriteRejected
+     */
+    public function uniqueUrl(string $name, callable $taken): string
     {
         $base = preg_replace('/-{2,}/', '-', str_replace('.', '', (string) Translit::translit(TextField::plain($name)))) ?? '';
         $base = trim(substr($base, 0, self::URL_MAX), '-_');
@@ -1352,7 +1368,7 @@ class McpCatalogWriter
             $url = $base . '-' . $suffix;
         }
 
-        return $url;
+        return ExtenderFacade::execute(__METHOD__, $url, func_get_args());
     }
 
     private function dropStaleRoute(string $previousUrl, int $productId): void

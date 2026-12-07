@@ -17,10 +17,12 @@ use Okay\Entities\ImagesEntity;
 use Okay\Entities\ProductsEntity;
 use Okay\Entities\VariantsEntity;
 use Okay\Modules\Sviat\McpServer\Helpers\McpAuditHelper;
+use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogReader;
 use Okay\Modules\Sviat\McpServer\Mcp\AuditEntry;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\CallContext;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\AbstractBlogReadTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\BrandsListTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CategoriesTreeTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\FeaturesListTool;
@@ -153,6 +155,12 @@ class ReadToolsDatabaseTest extends TestCase
     private function tool(string $class, ?McpAuditHelper $audit = null): ToolInterface
     {
         $audit ??= new McpAuditHelper($this->entities, ServiceLocator::getInstance()->getService(Settings::class));
+
+        if (is_subclass_of($class, AbstractBlogReadTool::class)) {
+            $blog = new McpBlogReader($this->entities, $this->languages, ServiceLocator::getInstance()->getService(Config::class), 'https://shop.example');
+
+            return new $class($blog, $this->reader, $audit, new NullLogger());
+        }
 
         return new $class($this->reader, $audit, new NullLogger());
     }
