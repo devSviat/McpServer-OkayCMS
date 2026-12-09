@@ -148,6 +148,29 @@ class HtmlSanitizerTest extends TestCase
         $this->assertSame(200, self::maxDepth($spans));
     }
 
+    public static function placeholderInAttribute(): iterable
+    {
+        yield 'title breaks out with a quote' => ['<p title="{$category_h1}">x</p>', 'X" onmouseover="alert(1)" x="'];
+        yield 'href becomes javascript' => ['<a href="{$category_h1}">x</a>', 'javascript:alert(1)'];
+        yield 'img alt breaks out' => ['<img src="https://e.x/a.jpg" alt="{$brand}">', 'X" onerror="alert(1)'];
+    }
+
+    /** Ядро підставляє змінні в описи категорій і брендів через strtr уже після очищення (на форку це MetadataTemplate::compile), тож підстановка в атрибуті отримала б сире значення. */
+    #[DataProvider('placeholderInAttribute')]
+    public function testPlaceholderInAttributeIsNotSubstituted(string $input, string $value): void
+    {
+        $compiled = strtr(HtmlSanitizer::clean($input), ['{$category_h1}' => $value, '{$brand}' => $value]);
+
+        $this->assertStringNotContainsString('alert', $compiled);
+    }
+
+    public function testPlaceholderInTextStillSubstituted(): void
+    {
+        $compiled = strtr(HtmlSanitizer::clean('<p>{$category}</p>'), ['{$category}' => 'Кавоварки']);
+
+        $this->assertSame('<p>Кавоварки</p>', $compiled);
+    }
+
     private static function maxDepth(string $html): int
     {
         $depth = $max = 0;

@@ -18,6 +18,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\BrandCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CategoryCreateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureCreateTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CatalogTextsUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ImageSetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostVisibilitySetTool;
@@ -761,6 +762,18 @@ class WriteToolsTest extends TestCase
         $this->assertSame([], $names($this->principal([Scope::BLOG_WRITE], ['blog'])));
         $this->assertSame(['okay_post_visibility_set'], $names($this->principal([Scope::BLOG_PUBLISH], ['blog'])));
         $this->assertSame(['okay_image_set'], $names($this->principal([Scope::CATALOG_WRITE], ['products'])));
+    }
+
+    public function testCatalogTextsUpdateSchemaScopeAndPermissions(): void
+    {
+        $tool = new CatalogTextsUpdateTool($this->writer, $this->createStub(McpCatalogReader::class), $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
+        $item = $tool->inputSchema()['properties']['items']['items'];
+
+        $this->assertObjectSchemasClosed($tool->inputSchema(), $tool->name());
+        $this->assertSame(['okay_catalog_texts_update', Scope::CATALOG_WRITE, ['products']], [$tool->name(), $tool->requiredScope(), $tool->requiredPermissions()]);
+        $this->assertSame(['category', 'brand'], $item['properties']['entity']['enum']);
+        $this->assertSame(['entity', 'id'], $item['required']);
+        $this->assertEqualsCanonicalizing(['entity', 'id', 'lang', 'name', 'name_h1', 'annotation', 'description', 'meta_title', 'meta_keywords', 'meta_description'], array_keys($item['properties']));
     }
 
     public function testImageSetChecksEntityAndPermissionBeforeDownloading(): void

@@ -177,6 +177,42 @@ class McpCatalogReader
         return ExtenderFacade::execute(__METHOD__, $tree, func_get_args());
     }
 
+    public const array TEXT_FIELDS = ['name', 'name_h1', 'annotation', 'description', 'meta_title', 'meta_keywords', 'meta_description'];
+
+    /**
+     * Texts and meta of one category or brand in the given language (main when null).
+     *
+     * @param string $entity category|brand
+     * @return array<string, mixed>|null null when the row does not exist
+     */
+    public function catalogTexts(string $entity, int $id, ?int $langId): ?array
+    {
+        $class = match ($entity) {
+            'category' => CategoriesEntity::class,
+            'brand' => BrandsEntity::class,
+            default => throw new \InvalidArgumentException('entity must be category or brand'),
+        };
+        $texts = $this->inLanguage($langId, function () use ($class, $entity, $id): ?array {
+            $entities = $this->entityFactory->get($class);
+            // CategoriesEntity::get() reads a per-request tree built in whatever language came first.
+            if ($entities instanceof CategoriesEntity) {
+                $entities->initCategories();
+            }
+            $row = $entities->get($id);
+            if (empty($row)) {
+                return null;
+            }
+            $texts = ['entity' => $entity, 'id' => (int) $row->id];
+            foreach (self::TEXT_FIELDS as $field) {
+                $texts[$field] = (string) ($row->{$field} ?? '');
+            }
+
+            return $texts + ['url' => (string) $row->url, 'visible' => (bool) $row->visible];
+        });
+
+        return ExtenderFacade::execute(__METHOD__, $texts, func_get_args());
+    }
+
     /** @return list<array<string, mixed>> */
     public function brands(?int $langId): array
     {

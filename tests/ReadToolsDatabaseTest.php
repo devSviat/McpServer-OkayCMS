@@ -24,6 +24,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\CallContext;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\AbstractBlogReadTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\BrandsListTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CatalogTextsGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CategoriesTreeTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\FeaturesListTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductGetTool;
@@ -351,6 +352,79 @@ class ReadToolsDatabaseTest extends TestCase
         );
     }
 
+    /** Пише поля сутності іншою мовою, як це робить адмінка, і повертає код цієї мови. */
+    private function writeInOtherLanguage(string $class, int $id, array $fields): string
+    {
+        $main = $this->languages->getLangId();
+        foreach ($this->languages->getAllLanguages() as $language) {
+            if ((int) $language->id !== $main) {
+                $this->languages->setLangId((int) $language->id);
+                try {
+                    $this->entities->get($class)->update($id, $fields);
+                } finally {
+                    $this->languages->setLangId($main);
+                }
+
+                return (string) $language->label;
+            }
+        }
+        $this->fail('для перевірки потрібні щонайменше дві мови');
+    }
+
+    public function testCatalogTextsGetReadsCategoryAndBrandPerLanguage(): void
+    {
+        $this->entities->get(CategoriesEntity::class)->update($this->categoryId, ['name_h1' => 'H1 main', 'annotation' => '<p>Ann</p>', 'description' => '<p>Desc</p>', 'meta_title' => 'MT main']);
+        $other = $this->writeInOtherLanguage(CategoriesEntity::class, $this->categoryId, ['name' => 'Mcptest root other', 'meta_title' => 'MT other']);
+        $this->entities->get(BrandsEntity::class)->update($this->brandId, ['description' => '<p>Brand desc</p>', 'meta_description' => 'MD']);
+        $tool = $this->tool(CatalogTextsGetTool::class);
+
+        $main = $this->call($tool, ['entity' => 'category', 'id' => $this->categoryId]);
+        $translated = $this->call($tool, ['entity' => 'category', 'id' => $this->categoryId, 'lang' => $other]);
+        $brand = $this->call($tool, ['entity' => 'brand', 'id' => $this->brandId]);
+
+        $this->assertFalse($main->isError, $main->text);
+        $this->assertSame(
+            ['entity' => 'category', 'id' => $this->categoryId, 'name' => 'Mcptest root', 'name_h1' => 'H1 main', 'annotation' => '<p>Ann</p>', 'description' => '<p>Desc</p>', 'meta_title' => 'MT main', 'meta_keywords' => '', 'meta_description' => '', 'url' => 'mcptest-root', 'visible' => true],
+            $main->structured,
+        );
+        $this->assertSame(['Mcptest root other', 'MT other'], [$translated->structured['name'], $translated->structured['meta_title']]);
+        $this->assertSame(['brand', 'Mcptest brand', '<p>Brand desc</p>', 'MD'], [$brand->structured['entity'], $brand->structured['name'], $brand->structured['description'], $brand->structured['meta_description']]);
+    }
+
+    public function testCatalogTextsGetUnknownIdOrEntity(): void
+    {
+        $tool = $this->tool(CatalogTextsGetTool::class);
+
+        $missing = $this->call($tool, ['entity' => 'brand', 'id' => 2_000_000_000]);
+        $feature = $this->call($tool, ['entity' => 'feature', 'id' => $this->featureId]);
+
+        $this->assertTrue($missing->isError);
+        $this->assertStringContainsString('not found', $missing->text);
+        $this->assertTrue($feature->isError);
+        $this->assertStringContainsString('entity', $feature->text);
+        $this->assertTrue($this->call($tool, ['entity' => 'brand'])->isError);
+    }
+
+    public function testCatalogTextsGetNeedsTheEntityPermission(): void
+    {
+        $tool = $this->tool(CatalogTextsGetTool::class);
+        $call = static fn(array $permissions, string $entity, int $id) => $tool->call(
+            ['entity' => $entity, 'id' => $id],
+            new Principal(7, 3, ['catalog:read'], $permissions),
+            new CallContext('req-1', '127.0.0.1'),
+        );
+
+        $noCategories = $call(['products', 'brands'], 'category', $this->categoryId);
+        $noBrands = $call(['products', 'categories'], 'brand', $this->brandId);
+
+        $this->assertTrue($noCategories->isError);
+        $this->assertStringContainsString('categories', $noCategories->text);
+        $this->assertTrue($noBrands->isError);
+        $this->assertStringContainsString('brands', $noBrands->text);
+        $this->assertFalse($call(['products', 'categories'], 'category', $this->categoryId)->isError);
+        $this->assertFalse($call(['products', 'brands'], 'brand', $this->brandId)->isError);
+    }
+
     public function testBrandsAndFeaturesLists(): void
     {
         $brands = $this->call($this->tool(BrandsListTool::class))->structured;
@@ -454,7 +528,7 @@ class ReadToolsDatabaseTest extends TestCase
     }
 
     /** Модульні сервіси в тестовий контейнер не потрапляють, тож реєстр збирається за викликами add() з Init/services.php. */
-    public function testServicesRegisterSixReadToolsFilteredByPermissions(): void
+    public function testServicesRegisterSevenReadToolsFilteredByPermissions(): void
     {
         $services = require dirname(__DIR__, 4) . '/Okay/Modules/Sviat/McpServer/Init/services.php';
         $registry = new ToolRegistry([]);
@@ -468,14 +542,14 @@ class ReadToolsDatabaseTest extends TestCase
         $all = array_map(static fn(ToolInterface $t): string => $t->name(), $registry->listFor($this->principal()));
         sort($all);
         $this->assertSame(
-            ['okay_brands_list', 'okay_categories_tree', 'okay_features_list', 'okay_product_get', 'okay_products_search', 'okay_shop_info'],
+            ['okay_brands_list', 'okay_catalog_texts_get', 'okay_categories_tree', 'okay_features_list', 'okay_product_get', 'okay_products_search', 'okay_shop_info'],
             $all,
         );
 
         $limited = new Principal(1, 1, ['catalog:read'], ['products']);
         $names = array_map(static fn(ToolInterface $t): string => $t->name(), $registry->listFor($limited));
         sort($names);
-        $this->assertSame(['okay_product_get', 'okay_products_search', 'okay_shop_info'], $names);
+        $this->assertSame(['okay_catalog_texts_get', 'okay_product_get', 'okay_products_search', 'okay_shop_info'], $names);
         $this->assertSame([], $registry->listFor(new Principal(1, 1, ['catalog:write'], ['products'])));
     }
 }
