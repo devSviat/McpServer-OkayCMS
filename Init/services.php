@@ -21,12 +21,16 @@ use Okay\Core\Managers;
 use Okay\Core\OkayContainer\Reference\ParameterReference as PR;
 use Okay\Core\OkayContainer\Reference\ServiceReference as SR;
 use Okay\Core\QueryFactory;
+use Okay\Core\ServiceLocator;
 use Okay\Core\Settings;
 use Okay\Core\Translit;
 use Okay\Modules\Sviat\McpServer\Helpers\McpAuditHelper;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogWriter;
+use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogFixer;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogReader;
+use Okay\Modules\Sviat\McpServer\Helpers\McpSeoPatternsReader;
+use Okay\Modules\Sviat\McpServer\Helpers\McpSeoPatternsWriter;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogWriter;
 use Okay\Modules\Sviat\McpServer\Helpers\McpImageStore;
 use Okay\Modules\Sviat\McpServer\Helpers\McpTokensHelper;
@@ -36,9 +40,9 @@ use Okay\Modules\Sviat\McpServer\Mcp\Pipeline;
 use Okay\Modules\Sviat\McpServer\Mcp\Protocol;
 use Okay\Modules\Sviat\McpServer\Mcp\RateLimiter;
 use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\ImageUrlValidator;
-use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\{BlogInfoTool,BrandsListTool,CatalogTextsGetTool,CategoriesTreeTool,FeaturesListTool,PostGetTool,PostsSearchTool,ProductGetTool,ProductsSearchTool,ShopInfoTool};
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\{BlogInfoTool,BrandsListTool,CatalogTextsGetTool,CategoriesTreeTool,FeaturesListTool,PostGetTool,PostsSearchTool,ProductGetTool,ProductsSearchTool,SeoPatternsGetTool,ShopInfoTool};
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
-use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\{BlogCategoryCreateTool,BrandCreateTool,CatalogTextsUpdateTool,CategoryCreateTool,FeatureCreateTool,ImageSetTool,PostUpsertTool,PostVisibilitySetTool,PricesUpdateTool,ProductsUpsertTool,TranslateTool,VisibilitySetTool};
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\{BlogCategoryCreateTool,BrandCreateTool,CatalogTextsUpdateTool,CategoryCreateTool,FeatureAliasesSetTool,FeatureCreateTool,FeatureValuesMergeTool,ImageSetTool,PostUpsertTool,PostVisibilitySetTool,PricesUpdateTool,ProductFixTool,ProductSeoPatternsSetTool,ProductsUpsertTool,SeoFilterPatternsSetTool,TranslateTool,VisibilitySetTool};
 use Psr\Log\LoggerInterface;
 
 return [
@@ -141,6 +145,54 @@ return [
         'class' => PostGetTool::class,
         'arguments' => [new SR(McpBlogReader::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
     ],
+    SeoPatternsGetTool::class => [
+        'class' => SeoPatternsGetTool::class,
+        'arguments' => [new SR(McpSeoPatternsReader::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    SeoFilterPatternsSetTool::class => [
+        'class' => SeoFilterPatternsSetTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpSeoPatternsWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class), new SR(ModuleSettings::class)],
+    ],
+    ProductSeoPatternsSetTool::class => [
+        'class' => ProductSeoPatternsSetTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpSeoPatternsWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class), new SR(ModuleSettings::class)],
+    ],
+    FeatureAliasesSetTool::class => [
+        'class' => FeatureAliasesSetTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpSeoPatternsWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    ProductFixTool::class => [
+        'class' => ProductFixTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogFixer::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    FeatureValuesMergeTool::class => [
+        'class' => FeatureValuesMergeTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogFixer::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    McpCatalogFixer::class => [
+        'class' => McpCatalogFixer::class,
+        'arguments' => [
+            new SR(QueryFactory::class),
+            new SR(Database::class),
+            new SR(McpCatalogWriter::class),
+            new SR(McpAuditHelper::class),
+            new SR(EntityFactory::class),
+            new SR(Languages::class),
+            new SR(LoggerInterface::class),
+            // Посадкових «бренд + вид» на стоку нема: тоді null і попередження не буде.
+            class_exists(\Okay\Helpers\BrandFeatureLandingsHelper::class)
+                ? static fn(): array => array_column(ServiceLocator::getInstance()->getService(\Okay\Helpers\BrandFeatureLandingsHelper::class)->getSitemapLandings(), 'url')
+                : null,
+        ],
+    ],
+    McpSeoPatternsWriter::class => [
+        'class' => McpSeoPatternsWriter::class,
+        'arguments' => [new SR(EntityFactory::class), new SR(Languages::class), new SR(QueryFactory::class), new SR(Database::class), new SR(McpSeoPatternsReader::class), new SR(McpAuditHelper::class), new SR(McpCatalogWriter::class), new SR(Settings::class)],
+    ],
+    McpSeoPatternsReader::class => [
+        'class' => McpSeoPatternsReader::class,
+        'arguments' => [new SR(EntityFactory::class), new SR(Languages::class), new SR(Settings::class)],
+    ],
     McpBlogReader::class => [
         'class' => McpBlogReader::class,
         'arguments' => [new SR(EntityFactory::class), new SR(Languages::class), new SR(Config::class)],
@@ -227,6 +279,12 @@ return [
             ['method' => 'add', 'arguments' => [new SR(TranslateTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(CatalogTextsGetTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(CatalogTextsUpdateTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(SeoPatternsGetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(SeoFilterPatternsSetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(ProductSeoPatternsSetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(FeatureAliasesSetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(ProductFixTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(FeatureValuesMergeTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(BlogInfoTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(PostsSearchTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(PostGetTool::class)]],

@@ -587,16 +587,17 @@ class McpCatalogWriter
      * @param list<int> $featureIds
      * @return list<int>
      */
-    private function existingFeatureIds(array $featureIds): array
+    public function existingFeatureIds(array $featureIds): array
     {
         $featureIds = array_values(array_unique($featureIds));
         if ($featureIds === []) {
-            return [];
+            return ExtenderFacade::execute(__METHOD__, [], func_get_args());
         }
         /** @var FeaturesEntity $features */
         $features = $this->entityFactory->get(FeaturesEntity::class);
 
-        return array_map(intval(...), array_values((array) $features->cols(['id'])->find(['id' => $featureIds, 'limit' => count($featureIds)])));
+        $result = array_map(intval(...), array_values((array) $features->cols(['id'])->find(['id' => $featureIds, 'limit' => count($featureIds)])));
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /**
@@ -608,7 +609,7 @@ class McpCatalogWriter
      * @param array<int, string> $features feature_id => текст
      * @return array<int, ?int>
      */
-    private function existingValueIds(array $features): array
+    public function existingValueIds(array $features): array
     {
         $found = $this->valueIdsByText($features);
         $missing = array_diff_key($features, array_filter($found, static fn(?int $id): bool => $id !== null));
@@ -624,7 +625,7 @@ class McpCatalogWriter
             $result[$featureId] = $found[$featureId] ?? null;
         }
 
-        return $result;
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /**
@@ -668,7 +669,7 @@ class McpCatalogWriter
      * @param list<int> $featureIds
      * @return list<int> характеристики, які треба прив'язати до $categoryId
      */
-    private function featuresToLink(array $featureIds, int $categoryId, bool $canLink, ?int $productId): array
+    public function featuresToLink(array $featureIds, int $categoryId, bool $canLink, ?int $productId): array
     {
         $missing = [];
         if ($featureIds !== []) {
@@ -688,11 +689,12 @@ class McpCatalogWriter
             ), $productId);
         }
 
-        return $missing;
+        $result = $missing;
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /** @param list<int> $featureIds */
-    private function linkFeatures(array $featureIds, int $categoryId, ?int $productId): void
+    public function linkFeatures(array $featureIds, int $categoryId, ?int $productId): void
     {
         /** @var FeaturesEntity $features */
         $features = $this->entityFactory->get(FeaturesEntity::class);
@@ -702,6 +704,8 @@ class McpCatalogWriter
                 throw new WriteRejected(['write did not persist (categories_features[' . $featureId . ']); nothing was saved, see the shop log'], $productId);
             }
         }
+
+        ExtenderFacade::execute(__METHOD__, null, func_get_args());
     }
 
     /** @param list<string> $errors */
@@ -1032,14 +1036,15 @@ class McpCatalogWriter
      * Екстендери хелперів ядра чекають повний товар, як у ProductAdmin (напр. повідомлення
      * про надходження читає $product->visible), а не заглушку з id.
      */
-    private function savedProduct(int $productId): object
+    public function savedProduct(int $productId): object
     {
         $product = $this->productsHelper->getProduct($productId);
         if (empty($product->id)) {
             throw new WriteRejected(['product: the product could not be read back; nothing was saved'], $productId);
         }
 
-        return $product;
+        $result = $product;
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /**
@@ -1152,6 +1157,8 @@ class McpCatalogWriter
 
     /**
      * Поточний стан колекцій товару — основа злиття й перевірки після запису.
+     * Це повний стан: writeVariants, writeCategories і writeFeatures видаляють усе, чого в списку нема,
+     * тож екстендер, що прибере елементи, призведе до їх видалення.
      *
      * @return array{
      *     categories: list<int>,
@@ -1160,7 +1167,7 @@ class McpCatalogWriter
      *     features: array<int, list<array{id: int, value: string}>>
      * }
      */
-    private function state(int $productId): array
+    public function state(int $productId): array
     {
         /** @var CategoriesEntity $categoriesEntity */
         $categoriesEntity = $this->entityFactory->get(CategoriesEntity::class);
@@ -1191,11 +1198,12 @@ class McpCatalogWriter
             $features[(int) $value->feature_id][] = ['id' => (int) $value->id, 'value' => (string) $value->value];
         }
 
-        return ['categories' => $categories, 'variants' => $variants, 'images' => $images, 'features' => $features];
+        $result = ['categories' => $categories, 'variants' => $variants, 'images' => $images, 'features' => $features];
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /** @return list<array{id: int, sku: string, name: string, price: float, compare_price: float, stock: ?int, currency_id: ?int}> */
-    private function variantsState(int $productId): array
+    public function variantsState(int $productId): array
     {
         /** @var VariantsEntity $variantsEntity */
         $variantsEntity = $this->entityFactory->get(VariantsEntity::class);
@@ -1212,7 +1220,8 @@ class McpCatalogWriter
             ];
         }
 
-        return $variants;
+        $result = $variants;
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /**
@@ -1267,11 +1276,13 @@ class McpCatalogWriter
      *
      * @param list<int> $categoryIds
      */
-    private function writeCategories(object $product, array $categoryIds): void
+    public function writeCategories(object $product, array $categoryIds): void
     {
         $categories = $this->categoryObjects($categoryIds);
         $prepared = $this->productsHelper->prepareUpdateProductsCategories($product, $categories);
         $this->productsHelper->updateProductsCategories($product, $prepared);
+
+        ExtenderFacade::execute(__METHOD__, null, func_get_args());
     }
 
     /**
@@ -1279,10 +1290,12 @@ class McpCatalogWriter
      *
      * @param list<object> $variants
      */
-    private function writeVariants(object $product, array $variants): void
+    public function writeVariants(object $product, array $variants): void
     {
         $prepared = $this->variantsHelper->prepareUpdateVariants($variants);
         $this->variantsHelper->updateVariants($product, $prepared);
+
+        ExtenderFacade::execute(__METHOD__, null, func_get_args());
     }
 
     /**
@@ -1297,7 +1310,7 @@ class McpCatalogWriter
      * @param array<int, ?int> $valueIds
      * @param list<int> $categoryIds
      */
-    private function writeFeatures(object $product, array $current, array $set, array $valueIds, array $categoryIds): void
+    public function writeFeatures(object $product, array $current, array $set, array $valueIds, array $categoryIds): void
     {
         $ids = [];
         $texts = [];
@@ -1317,6 +1330,8 @@ class McpCatalogWriter
         }
 
         $this->featuresHelper->updateProductFeatures($product, $ids, $texts, [], [], $this->categoryObjects($categoryIds));
+
+        ExtenderFacade::execute(__METHOD__, null, func_get_args());
     }
 
     /**
@@ -1418,13 +1433,14 @@ class McpCatalogWriter
         }
     }
 
-    private function product(int $id): ?object
+    public function product(int $id): ?object
     {
         /** @var ProductsEntity $products */
         $products = $this->entityFactory->get(ProductsEntity::class);
         $product = $products->get($id);
 
-        return empty($product) ? null : $product;
+        $result = empty($product) ? null : $product;
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
     /**

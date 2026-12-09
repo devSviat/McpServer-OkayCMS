@@ -7,6 +7,7 @@ use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogWriter;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogWriter;
+use Okay\Modules\Sviat\McpServer\Helpers\McpSeoPatternsWriter;
 use Okay\Modules\Sviat\McpServer\Helpers\McpImageStore;
 use Okay\Modules\Sviat\McpServer\Mcp\AuditEntry;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
@@ -22,6 +23,12 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CatalogTextsUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ImageSetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostVisibilitySetTool;
+use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogFixer;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureAliasesSetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureValuesMergeTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductFixTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductSeoPatternsSetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\SeoFilterPatternsSetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PricesUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductsUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\TranslateTool;
@@ -233,7 +240,7 @@ class WriteToolsTest extends TestCase
         $this->assertSame([0, 1, 2, 3, 4], array_column($result->structured['results'], 'index'));
         $this->assertSame(11, $result->structured['results'][0]['product_id']);
         $this->assertSame(12, $result->structured['results'][4]['product_id']);
-        $this->assertSame(['created' => 1, 'updated' => 0, 'unchanged' => 1, 'error' => 3, 'denied' => 0, 'dry_run' => 0], $result->structured['summary']);
+        $this->assertSame(['created' => 1, 'updated' => 0, 'deleted' => 0, 'unchanged' => 1, 'error' => 3, 'denied' => 0, 'dry_run' => 0], $result->structured['summary']);
         $this->assertStringStartsWith("1 created, 1 unchanged, 3 error\n", $result->text);
         $this->assertSame(
             [AuditEntry::STATUS_OK, AuditEntry::STATUS_ERROR, AuditEntry::STATUS_ERROR, AuditEntry::STATUS_ERROR, AuditEntry::STATUS_OK],
@@ -762,6 +769,181 @@ class WriteToolsTest extends TestCase
         $this->assertSame([], $names($this->principal([Scope::BLOG_WRITE], ['blog'])));
         $this->assertSame(['okay_post_visibility_set'], $names($this->principal([Scope::BLOG_PUBLISH], ['blog'])));
         $this->assertSame(['okay_image_set'], $names($this->principal([Scope::CATALOG_WRITE], ['products'])));
+    }
+
+    public function testSeoFilterPatternsSetSchemaScopeAndPermissions(): void
+    {
+        $tool = new SeoFilterPatternsSetTool(
+            $this->writer,
+            $this->createStub(McpSeoPatternsWriter::class),
+            $this->createStub(McpCatalogReader::class),
+            $this->audit,
+            new NullLogger(),
+            $this->createStub(ModuleSettings::class),
+        );
+        $item = $tool->inputSchema()['properties']['items']['items'];
+
+        $this->assertObjectSchemasClosed($tool->inputSchema(), $tool->name());
+        $this->assertSame(['okay_seo_filter_patterns_set', Scope::CATALOG_WRITE, ['products', 'seo_filter_patterns']], [$tool->name(), $tool->requiredScope(), $tool->requiredPermissions()]);
+        $this->assertSame(['category_id', 'type'], $item['required']);
+        $this->assertSame(['brand', 'feature', 'brand_feature', 'feature_feature'], $item['properties']['type']['enum']);
+        $this->assertSame(50, $tool->inputSchema()['properties']['items']['maxItems']);
+
+        $names = static fn(Principal $p): array => array_map(static fn(ToolInterface $t): string => $t->name(), new ToolRegistry([$tool])->listFor($p));
+        $this->assertSame([], $names($this->principal([Scope::CATALOG_WRITE], ['products'])));
+        $this->assertSame(['okay_seo_filter_patterns_set'], $names($this->principal([Scope::CATALOG_WRITE], ['products', 'seo_filter_patterns'])));
+    }
+
+    public function testProductSeoPatternsSetSchemaScopeAndPermissions(): void
+    {
+        $tool = new ProductSeoPatternsSetTool(
+            $this->writer,
+            $this->createStub(McpSeoPatternsWriter::class),
+            $this->createStub(McpCatalogReader::class),
+            $this->audit,
+            new NullLogger(),
+            $this->createStub(ModuleSettings::class),
+        );
+        $item = $tool->inputSchema()['properties']['items']['items'];
+
+        $this->assertObjectSchemasClosed($tool->inputSchema(), $tool->name());
+        $this->assertSame(['okay_product_seo_patterns_set', Scope::CATALOG_WRITE, ['products', 'seo_patterns']], [$tool->name(), $tool->requiredScope(), $tool->requiredPermissions()]);
+        $this->assertSame(['category_id'], $item['required']);
+        $this->assertSame(['default'], $item['properties']['scope']['enum']);
+        $this->assertSame(50, $tool->inputSchema()['properties']['items']['maxItems']);
+
+        $names = static fn(Principal $p): array => array_map(static fn(ToolInterface $t): string => $t->name(), new ToolRegistry([$tool])->listFor($p));
+        $this->assertSame([], $names($this->principal([Scope::CATALOG_WRITE], ['products', 'seo_filter_patterns'])));
+        $this->assertSame(['okay_product_seo_patterns_set'], $names($this->principal([Scope::CATALOG_WRITE], ['products', 'seo_patterns'])));
+    }
+
+    public function testFeatureAliasesSetSchemaScopeAndPermissions(): void
+    {
+        $tool = new FeatureAliasesSetTool(
+            $this->writer,
+            $this->createStub(McpSeoPatternsWriter::class),
+            $this->createStub(McpCatalogReader::class),
+            $this->audit,
+            new NullLogger(),
+        );
+        $item = $tool->inputSchema()['properties']['items']['items'];
+
+        $this->assertObjectSchemasClosed($tool->inputSchema(), $tool->name());
+        $this->assertSame(['okay_feature_aliases_set', Scope::CATALOG_WRITE, ['products', 'features_aliases']], [$tool->name(), $tool->requiredScope(), $tool->requiredPermissions()]);
+        $this->assertSame(['op'], $item['required']);
+        $this->assertSame(['alias', 'feature_value', 'option_value'], $item['properties']['op']['enum']);
+        $this->assertSame(50, $tool->inputSchema()['properties']['items']['maxItems']);
+
+        $names = static fn(Principal $p): array => array_map(static fn(ToolInterface $t): string => $t->name(), new ToolRegistry([$tool])->listFor($p));
+        $this->assertSame([], $names($this->principal([Scope::CATALOG_WRITE], ['products', 'seo_patterns'])));
+        $this->assertSame(['okay_feature_aliases_set'], $names($this->principal([Scope::CATALOG_WRITE], ['products', 'features_aliases'])));
+    }
+
+    public function testProductFixSchemaScopeAndPermissions(): void
+    {
+        $tool = new ProductFixTool($this->writer, $this->createStub(McpCatalogFixer::class), $this->audit, new NullLogger());
+        $item = $tool->inputSchema()['properties']['items']['items'];
+
+        $this->assertObjectSchemasClosed($tool->inputSchema(), $tool->name());
+        $this->assertSame(['okay_product_fix', Scope::CATALOG_WRITE, ['products']], [$tool->name(), $tool->requiredScope(), $tool->requiredPermissions()]);
+        $this->assertSame(['product_id'], $item['required']);
+        $this->assertSame(['product_id', 'remove_categories', 'set_features', 'variants'], array_keys($item['properties']));
+        $this->assertSame(50, $tool->inputSchema()['properties']['items']['maxItems']);
+    }
+
+    public function testProductFixPassesScopeAndPermissionToFixer(): void
+    {
+        $fixer = $this->createMock(McpCatalogFixer::class);
+        $fixer->expects($this->exactly(2))->method('fixProduct')
+            ->willReturnCallback(fn(int $index, int $productId, array $ops, bool $canWriteSku, bool $dryRun, bool $canLink): ItemResult => $this->item($index, ItemResult::DRY_RUN, $productId, [], ['sku' => [$canWriteSku, $canLink, $ops]]));
+        $tool = new ProductFixTool($this->writer, $fixer, $this->audit, new NullLogger());
+        $item = ['product_id' => 7, 'variants' => [['variant_id' => 3, 'sku' => ' ABC ']]];
+
+        $plainItem = ['product_id' => 7, 'remove_categories' => [5]];
+        $plain = $tool->call(['items' => [$plainItem], 'dry_run' => true], $this->principal([Scope::CATALOG_WRITE], ['products']), $this->ctx());
+        $full = $tool->call(['items' => [$item], 'dry_run' => true], $this->principal([Scope::CATALOG_WRITE, Scope::STOCK_WRITE], ['products', 'features']), $this->ctx());
+
+        $this->assertSame([false, false, ['remove_categories' => [5]]], $plain->structured['results'][0]['changes']['sku']);
+        $this->assertSame([true, true], array_slice($full->structured['results'][0]['changes']['sku'], 0, 2));
+    }
+
+    public function testProductFixSkuWithoutStockWriteIsDeniedInAudit(): void
+    {
+        $fixer = $this->createMock(McpCatalogFixer::class);
+        $fixer->expects($this->never())->method('fixProduct');
+        $tool = new ProductFixTool($this->writer, $fixer, $this->audit, new NullLogger());
+
+        $result = $tool->call(
+            ['items' => [['product_id' => 7, 'variants' => [['variant_id' => 3, 'sku' => 'ABC']]]]],
+            $this->principal([Scope::CATALOG_WRITE], ['products']),
+            $this->ctx(),
+        );
+
+        $row = $result->structured['results'][0];
+        $this->assertSame('denied', $row['status']);
+        $this->assertStringContainsString('stock:write', implode(' ', $row['errors']));
+        $this->assertSame(AuditEntry::STATUS_DENIED, $this->entries[0]->status);
+        $this->assertSame('okay_product_fix', $this->entries[0]->tool);
+    }
+
+    public function testProductFixRefusesBadShapesBeforeTheFixer(): void
+    {
+        $fixer = $this->createMock(McpCatalogFixer::class);
+        $fixer->expects($this->never())->method('fixProduct');
+        $tool = new ProductFixTool($this->writer, $fixer, $this->audit, new NullLogger());
+
+        $result = $tool->call(['items' => [
+            ['product_id' => 7],
+            ['product_id' => 7, 'remove_categories' => []],
+            ['product_id' => 7, 'remove_categories' => ['a']],
+            ['product_id' => 7, 'set_features' => [['feature_id' => 1]]],
+            ['product_id' => 7, 'set_features' => [['feature_id' => 1, 'value' => 'a', 'x' => 1]]],
+            ['product_id' => 7, 'variants' => [['variant_id' => 1, 'sku' => 5]]],
+            ['product_id' => 0, 'remove_categories' => [1]],
+            ['product_id' => 7, 'remove_categories' => [1], 'price' => 1],
+        ]], $this->principal([Scope::CATALOG_WRITE], ['products']), $this->ctx());
+
+        $this->assertSame(array_fill(0, 8, 'error'), array_column($result->structured['results'], 'status'));
+    }
+
+    public function testFeatureValuesMergeSchemaScopeAndPermissions(): void
+    {
+        $tool = new FeatureValuesMergeTool($this->writer, $this->createStub(McpCatalogFixer::class), $this->audit, new NullLogger());
+        $item = $tool->inputSchema()['properties']['items']['items'];
+
+        $this->assertObjectSchemasClosed($tool->inputSchema(), $tool->name());
+        $this->assertSame(['okay_feature_values_merge', Scope::CATALOG_WRITE, ['products', 'features']], [$tool->name(), $tool->requiredScope(), $tool->requiredPermissions()]);
+        $this->assertSame(['from_value_id', 'to_value_id', 'value_id', 'rename_to'], array_keys($item['properties']));
+        $this->assertSame(50, $tool->inputSchema()['properties']['items']['maxItems']);
+
+        $names = static fn(Principal $p): array => array_map(static fn(ToolInterface $t): string => $t->name(), new ToolRegistry([$tool])->listFor($p));
+        $this->assertSame([], $names($this->principal([Scope::CATALOG_WRITE], ['products'])));
+        $this->assertSame(['okay_feature_values_merge'], $names($this->principal([Scope::CATALOG_WRITE], ['products', 'features'])));
+    }
+
+    public function testFeatureValuesMergeRoutesItemsAndRefusesBadShapes(): void
+    {
+        $fixer = $this->createMock(McpCatalogFixer::class);
+        $fixer->expects($this->once())->method('startCall');
+        $fixer->expects($this->once())->method('mergeValues')->with(0, 4, 5, true)
+            ->willReturn($this->item(0, ItemResult::DRY_RUN, 5, [], []));
+        $fixer->expects($this->once())->method('renameValue')->with(1, 7, 'Годинник', true)
+            ->willReturn($this->item(1, ItemResult::DRY_RUN, 7, [], []));
+        $tool = new FeatureValuesMergeTool($this->writer, $fixer, $this->audit, new NullLogger());
+
+        $result = $tool->call(['items' => [
+            ['from_value_id' => 4, 'to_value_id' => 5],
+            ['value_id' => 7, 'rename_to' => '  Годинник '],
+            ['from_value_id' => 4, 'to_value_id' => 5, 'rename_to' => 'x'],
+            ['from_value_id' => 4],
+            ['value_id' => 7],
+            [],
+            ['from_value_id' => 0, 'to_value_id' => 5],
+            ['value_id' => 7, 'rename_to' => 5],
+            ['value_id' => 7, 'rename_to' => 'x', 'lang' => 'ru'],
+        ], 'dry_run' => true], $this->principal([Scope::CATALOG_WRITE], ['products', 'features']), $this->ctx());
+
+        $this->assertSame(['dry_run', 'dry_run', ...array_fill(0, 7, 'error')], array_column($result->structured['results'], 'status'));
     }
 
     public function testCatalogTextsUpdateSchemaScopeAndPermissions(): void

@@ -12,6 +12,12 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\PostGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\PostsSearchTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductsSearchTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\SeoPatternsGetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureAliasesSetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductFixTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\FeatureValuesMergeTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductSeoPatternsSetTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\SeoFilterPatternsSetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ShopInfoTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\BlogCategoryCreateTool;
@@ -54,6 +60,12 @@ class ReadToolsRegistrationTest extends TestCase
         ImageSetTool::class,
         CatalogTextsGetTool::class,
         CatalogTextsUpdateTool::class,
+        SeoPatternsGetTool::class,
+        SeoFilterPatternsSetTool::class,
+        ProductSeoPatternsSetTool::class,
+        FeatureAliasesSetTool::class,
+        ProductFixTool::class,
+        FeatureValuesMergeTool::class,
     ];
 
     private static function services(): array
@@ -74,7 +86,7 @@ class ReadToolsRegistrationTest extends TestCase
         }
 
         $this->assertEqualsCanonicalizing(self::TOOLS, $added);
-        $this->assertCount(22, $added);
+        $this->assertCount(28, $added);
     }
 
     public function testEveryToolHasServiceEntryWithResolvableArguments(): void
@@ -94,6 +106,15 @@ class ReadToolsRegistrationTest extends TestCase
                 ], $argument->getName() . ' must be registered by this module or be the core logger');
             }
         }
+    }
+
+    public function testSeoPatternsGetIsACatalogReadTool(): void
+    {
+        $tool = new \ReflectionClass(SeoPatternsGetTool::class)->newInstanceWithoutConstructor();
+
+        $this->assertSame('okay_seo_patterns_get', $tool->name());
+        $this->assertSame('catalog:read', $tool->requiredScope());
+        $this->assertSame(['kind'], $tool->inputSchema()['required']);
     }
 
     public function testSearchSchemaDeclaresPageUpperBound(): void

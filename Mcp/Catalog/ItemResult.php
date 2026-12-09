@@ -6,6 +6,7 @@ final readonly class ItemResult
 {
     public const string CREATED = 'created';
     public const string UPDATED = 'updated';
+    public const string DELETED = 'deleted';
     public const string UNCHANGED = 'unchanged';
     public const string ERROR = 'error';
     public const string DRY_RUN = 'dry_run';

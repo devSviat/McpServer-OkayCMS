@@ -19,6 +19,7 @@ use Okay\Entities\VariantsEntity;
 use Okay\Modules\Sviat\McpServer\Helpers\McpAuditHelper;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogReader;
+use Okay\Modules\Sviat\McpServer\Helpers\McpSeoPatternsReader;
 use Okay\Modules\Sviat\McpServer\Mcp\AuditEntry;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\CallContext;
@@ -29,6 +30,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CategoriesTreeTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\FeaturesListTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ProductsSearchTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\SeoPatternsGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\ShopInfoTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolInterface;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
@@ -161,6 +163,12 @@ class ReadToolsDatabaseTest extends TestCase
             $blog = new McpBlogReader($this->entities, $this->languages, ServiceLocator::getInstance()->getService(Config::class), 'https://shop.example');
 
             return new $class($blog, $this->reader, $audit, new NullLogger());
+        }
+
+        if ($class === SeoPatternsGetTool::class) {
+            $seo = new McpSeoPatternsReader($this->entities, $this->languages, ServiceLocator::getInstance()->getService(Settings::class));
+
+            return new $class($seo, $this->reader, $audit, new NullLogger());
         }
 
         return new $class($this->reader, $audit, new NullLogger());
@@ -528,7 +536,7 @@ class ReadToolsDatabaseTest extends TestCase
     }
 
     /** Модульні сервіси в тестовий контейнер не потрапляють, тож реєстр збирається за викликами add() з Init/services.php. */
-    public function testServicesRegisterSevenReadToolsFilteredByPermissions(): void
+    public function testServicesRegisterEightReadToolsFilteredByPermissions(): void
     {
         $services = require dirname(__DIR__, 4) . '/Okay/Modules/Sviat/McpServer/Init/services.php';
         $registry = new ToolRegistry([]);
@@ -542,14 +550,14 @@ class ReadToolsDatabaseTest extends TestCase
         $all = array_map(static fn(ToolInterface $t): string => $t->name(), $registry->listFor($this->principal()));
         sort($all);
         $this->assertSame(
-            ['okay_brands_list', 'okay_catalog_texts_get', 'okay_categories_tree', 'okay_features_list', 'okay_product_get', 'okay_products_search', 'okay_shop_info'],
+            ['okay_brands_list', 'okay_catalog_texts_get', 'okay_categories_tree', 'okay_features_list', 'okay_product_get', 'okay_products_search', 'okay_seo_patterns_get', 'okay_shop_info'],
             $all,
         );
 
         $limited = new Principal(1, 1, ['catalog:read'], ['products']);
         $names = array_map(static fn(ToolInterface $t): string => $t->name(), $registry->listFor($limited));
         sort($names);
-        $this->assertSame(['okay_catalog_texts_get', 'okay_product_get', 'okay_products_search', 'okay_shop_info'], $names);
+        $this->assertSame(['okay_catalog_texts_get', 'okay_product_get', 'okay_products_search', 'okay_seo_patterns_get', 'okay_shop_info'], $names);
         $this->assertSame([], $registry->listFor(new Principal(1, 1, ['catalog:write'], ['products'])));
     }
 }
