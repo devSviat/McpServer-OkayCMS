@@ -23,6 +23,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductsUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\VisibilitySetTool;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
 
 /** Інструменти запису з реальним writer-ом; усе в транзакції, що відкочується. */
 class WriteToolsDatabaseTest extends TestCase
@@ -95,7 +96,7 @@ class WriteToolsDatabaseTest extends TestCase
 
     public function testCatalogWriteOnlyTokenCannotCreateProduct(): void
     {
-        $tool = new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger());
+        $tool = new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
         $principal = $this->principal([Scope::CATALOG_WRITE]);
 
         $category = (int) $this->entities->get(CategoriesEntity::class)->add(['name' => 'Mcpwt cat', 'url' => 'mcpwt-cat', 'parent_id' => 0, 'visible' => 1]);

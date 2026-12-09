@@ -12,6 +12,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\AngleBracketReference;
 use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\HtmlSanitizer;
 use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\InputTooLarge;
 use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\TextField;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
 use Psr\Log\LoggerInterface;
 
 final class TranslateTool extends AbstractWriteTool
@@ -51,6 +52,7 @@ final class TranslateTool extends AbstractWriteTool
         private McpCatalogReader $reader,
         McpAuditHelper $audit,
         LoggerInterface $logger,
+        private ModuleSettings $settings,
     ) {
         parent::__construct($writer, $audit, $logger);
     }
@@ -153,7 +155,7 @@ final class TranslateTool extends AbstractWriteTool
             if (!array_key_exists($field, $item)) {
                 continue;
             }
-            $fields[$field] = self::clean($field, $item[$field], $max, in_array($field, self::QUOTED_FIELDS[$entity] ?? [], true));
+            $fields[$field] = self::clean($field, $item[$field], $max, in_array($field, self::QUOTED_FIELDS[$entity] ?? [], true), $this->settings->allowedClasses());
         }
         if ($fields === []) {
             throw new ItemRefused(['nothing to translate; pass ' . implode(', ', array_keys($allowed))]);
@@ -162,14 +164,15 @@ final class TranslateTool extends AbstractWriteTool
         return $this->writer->translate($entity, $id, $langId, $fields, $dryRun);
     }
 
-    private static function clean(string $field, mixed $value, ?int $max, bool $encodeQuotes): string
+    /** @param list<string> $allowedClasses */
+    private static function clean(string $field, mixed $value, ?int $max, bool $encodeQuotes, array $allowedClasses): string
     {
         if (!is_string($value)) {
             throw new ItemRefused([$field . ': must be a string']);
         }
         if ($max === null) {
             try {
-                $clean = HtmlSanitizer::clean($value);
+                $clean = HtmlSanitizer::clean($value, $allowedClasses);
             } catch (InputTooLarge) {
                 throw new ItemRefused([$field . ': HTML is too large']);
             }

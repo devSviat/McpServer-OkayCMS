@@ -24,6 +24,7 @@ class McpTokensAdmin extends IndexAdmin
     public const int MAX_NAME_LENGTH = 100;
     public const int MAX_IP_ENTRIES = 20;
     public const int MAX_ORIGINS = 20;
+    public const int MAX_CLASSES = 20;
     public const int MIN_RATE_LIMIT = 1;
     public const int MAX_RATE_LIMIT = 10000;
     public const string VIEW_CREATE = 'create';
@@ -105,6 +106,7 @@ class McpTokensAdmin extends IndexAdmin
             'expiry' => self::DEFAULT_EXPIRY,
             'ip_allowlist' => '',
             'allowed_origins' => implode("\n", $moduleSettings->allowedOrigins()),
+            'allowed_classes' => implode("\n", $moduleSettings->allowedClasses()),
             'rate_per_token' => $moduleSettings->ratePerToken(),
             'rate_failed_per_ip' => $moduleSettings->rateFailedPerIp(),
             'allow_http' => $moduleSettings->allowHttp(),
@@ -408,6 +410,7 @@ class McpTokensAdmin extends IndexAdmin
     private function readSettingsForm(array $form): array
     {
         $form['allowed_origins'] = $this->textInput('allowed_origins');
+        $form['allowed_classes'] = $this->textInput('allowed_classes');
         $form['rate_per_token'] = $this->textInput('rate_per_token');
         $form['rate_failed_per_ip'] = $this->textInput('rate_failed_per_ip');
         $form['allow_http'] = (bool) $this->request->post('allow_http', 'boolean');
@@ -447,6 +450,20 @@ class McpTokensAdmin extends IndexAdmin
             return false;
         }
 
+        $classes = preg_split('/\s+/', (string) $form['allowed_classes'], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($classes as $class) {
+            if (preg_match(ModuleSettings::CLASS_PATTERN, $class) !== 1) {
+                $this->design->assign('error_detail', $class);
+                $this->fail('bad_class');
+                return false;
+            }
+        }
+        $classes = array_values(array_unique($classes));
+        if (count($classes) > self::MAX_CLASSES) {
+            $this->fail('too_many_classes');
+            return false;
+        }
+
         $perToken = $this->boundedInt((string) $form['rate_per_token']);
         $failedPerIp = $this->boundedInt((string) $form['rate_failed_per_ip']);
         if ($perToken === null || $failedPerIp === null) {
@@ -455,6 +472,7 @@ class McpTokensAdmin extends IndexAdmin
         }
 
         $moduleSettings->setAllowedOrigins($origins);
+        $moduleSettings->setAllowedClasses($classes);
         $moduleSettings->setRatePerToken($perToken);
         $moduleSettings->setRateFailedPerIp($failedPerIp);
         $moduleSettings->setAllowHttp((bool) $form['allow_http']);

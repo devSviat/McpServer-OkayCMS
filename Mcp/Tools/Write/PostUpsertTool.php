@@ -12,6 +12,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Auth\Scope;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ItemResult;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\PostInput;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\WriteRejected;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
 use Psr\Log\LoggerInterface;
 
 final class PostUpsertTool extends AbstractWriteTool
@@ -23,6 +24,7 @@ final class PostUpsertTool extends AbstractWriteTool
         private McpImageStore $imageStore,
         McpAuditHelper $audit,
         LoggerInterface $logger,
+        private ModuleSettings $settings,
     ) {
         parent::__construct($writer, $audit, $logger);
     }
@@ -111,7 +113,7 @@ final class PostUpsertTool extends AbstractWriteTool
 
     protected function process(int $index, array $item, Principal $principal, bool $dryRun): ItemResult
     {
-        $input = PostInput::fromArray($item, $this->blogReader);
+        $input = PostInput::fromArray($item, $this->blogReader, $this->settings->allowedClasses());
         // Downloaded before the writer takes the catalog lock: a fetch may take up to McpImageStore::TIMEOUT seconds.
         try {
             $image = $input->image === null ? null : $this->imageStore->payloadFor($input->image);

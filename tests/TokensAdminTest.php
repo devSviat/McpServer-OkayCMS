@@ -669,6 +669,7 @@ class TokensAdminTest extends TestCase
         $this->submit($actor, [
             'action' => 'settings', 'allow_http' => '',
             'allowed_origins' => "HTTPS://App.Example:443\r\nhttp://localhost:3000\n\nhttps://app.example",
+            'allowed_classes' => "block-info\r\n\n  note block-info",
             'rate_per_token' => '60', 'rate_failed_per_ip' => '5',
         ], [1 => $actor]);
 
@@ -676,6 +677,7 @@ class TokensAdminTest extends TestCase
         $this->assertFalse($settings->enabled(), 'вимикач сервера живе окремо від налаштувань');
         $this->assertSame(['ok:settings_saved'], $this->messages);
         $this->assertSame(['https://app.example', 'http://localhost:3000'], $settings->allowedOrigins());
+        $this->assertSame(['block-info', 'note'], $settings->allowedClasses());
         $this->assertSame(60, $settings->ratePerToken());
         $this->assertSame(5, $settings->rateFailedPerIp());
         $this->assertFalse($settings->allowHttp());
@@ -689,6 +691,10 @@ class TokensAdminTest extends TestCase
         yield 'rate zero' => [['rate_per_token' => '0'], 'bad_rate'];
         yield 'rate too high' => [['rate_failed_per_ip' => '10001'], 'bad_rate'];
         yield 'rate text' => [['rate_per_token' => '12abc'], 'bad_rate'];
+        yield 'class with quote' => [['allowed_classes' => 'block-info"x'], 'bad_class'];
+        yield 'class starting with digit' => [['allowed_classes' => '1col'], 'bad_class'];
+        yield 'class with dot' => [['allowed_classes' => '.block-info'], 'bad_class'];
+        yield 'too many classes' => [['allowed_classes' => implode("\n", array_map(static fn(int $i) => "c$i", range(1, 21)))], 'too_many_classes'];
         yield 'too many origins' => [['allowed_origins' => implode("\n", array_map(static fn(int $i) => "https://a$i.example", range(1, 21)))], 'too_many_origins'];
     }
 

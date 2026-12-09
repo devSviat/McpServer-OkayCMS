@@ -33,6 +33,12 @@
                 <p class="mcp_hint" id="mcp_rate_token_hint">{$btr->sviat_mcp__setting_rate_token_hint|escape}</p>
             </div>
 
+            <div class="mcp_field">
+                <label class="heading_label" for="mcp_classes">{$btr->sviat_mcp__setting_classes|escape}</label>
+                <textarea class="form-control" id="mcp_classes" name="allowed_classes" rows="2" aria-describedby="mcp_classes_hint">{$form.allowed_classes|escape}</textarea>
+                <p class="mcp_hint" id="mcp_classes_hint">{$btr->sviat_mcp__setting_classes_hint|escape}</p>
+            </div>
+
             {$mcp_open = $form.allowed_origins || $form.allow_http || $message_error}
             <div class="mcp_toggle fn_toggle_wrap">
                 {include file=$smarty.current_dir|cat:'/mcp_toggle_head.tpl' id='mcp_settings_more' label=$btr->sviat_mcp__settings_advanced open=$mcp_open}

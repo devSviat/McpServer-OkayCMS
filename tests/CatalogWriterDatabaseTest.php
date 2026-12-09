@@ -37,6 +37,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\TranslateTool;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
 
 /**
  * Запис-злиття на живій MariaDB. Фікстура й усі записи живуть у транзакції тесту, що
@@ -1258,7 +1259,7 @@ class CatalogWriterDatabaseTest extends TestCase
             ->call(['items' => [['name' => 'SEC16 f" autofocus onfocus="alert(11)" x="']]], $principal, $ctx)->structured['results'][0];
         $category = new CategoryCreateTool($this->writer, $reader, $audit, new NullLogger())
             ->call(['items' => [['name' => 'SEC16 c" onmouseover="alert(15)']]], $principal, $ctx)->structured['results'][0];
-        $translated = new TranslateTool($this->writer, $reader, $audit, new NullLogger())
+        $translated = new TranslateTool($this->writer, $reader, $audit, new NullLogger(), $this->createStub(ModuleSettings::class))
             ->call(['items' => [['entity' => 'feature', 'id' => $this->colourId, 'lang' => $other, 'description' => 'x" onmouseover="alert(document.domain)" data-x="']]], $principal, $ctx)->structured['results'][0];
 
         $this->assertSame(['created', 'created', 'updated'], [$created['status'], $category['status'], $translated['status']]);

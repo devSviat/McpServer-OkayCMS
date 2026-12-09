@@ -29,6 +29,9 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
+use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ProductInput;
+use Okay\Modules\Sviat\McpServer\Mcp\Catalog\PostInput;
 
 #[AllowMockObjectsWithoutExpectations]
 class WriteToolsTest extends TestCase
@@ -61,19 +64,19 @@ class WriteToolsTest extends TestCase
         $log = new NullLogger();
 
         return [
-            new ProductsUpsertTool($this->writer, $this->reader, $this->audit, $log),
+            new ProductsUpsertTool($this->writer, $this->reader, $this->audit, $log, $this->createStub(ModuleSettings::class)),
             new BrandCreateTool($this->writer, $this->reader, $this->audit, $log),
             new CategoryCreateTool($this->writer, $this->reader, $this->audit, $log),
             new VisibilitySetTool($this->writer, $this->audit, $log),
             new PricesUpdateTool($this->writer, $this->audit, $log),
             new FeatureCreateTool($this->writer, $this->reader, $this->audit, $log),
-            new TranslateTool($this->writer, $this->reader, $this->audit, $log),
+            new TranslateTool($this->writer, $this->reader, $this->audit, $log, $this->createStub(ModuleSettings::class)),
         ];
     }
 
     private function upsert(): ProductsUpsertTool
     {
-        return new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger());
+        return new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
     }
 
     private function prices(): PricesUpdateTool
@@ -370,7 +373,7 @@ class WriteToolsTest extends TestCase
         $this->writer->expects($this->exactly(2))->method('translate')->willReturnCallback(
             fn(string $entity, int $id, int $lang, array $fields, bool $dry): ItemResult => $this->item(0, ItemResult::UPDATED, $id, [], ['fields' => ['before' => null, 'after' => $fields]]),
         );
-        $tool = new TranslateTool($this->writer, $this->reader, $this->audit, new NullLogger());
+        $tool = new TranslateTool($this->writer, $this->reader, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
         $principal = $this->principal([Scope::CATALOG_WRITE], ['products', 'categories', 'features']);
 
         $result = $tool->call(['items' => [
@@ -402,7 +405,7 @@ class WriteToolsTest extends TestCase
         $this->writer->method('translate')->willReturnCallback(
             fn(string $entity, int $id, int $lang, array $fields, bool $dry): ItemResult => $this->item(0, ItemResult::UPDATED, $id, [], ['fields' => ['before' => null, 'after' => $fields]]),
         );
-        $tool = new TranslateTool($this->writer, $this->reader, $this->audit, new NullLogger());
+        $tool = new TranslateTool($this->writer, $this->reader, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
         $principal = $this->principal([Scope::CATALOG_WRITE], ['products', 'categories', 'features', 'brands']);
 
         $rows = $tool->call(['items' => [
@@ -454,7 +457,7 @@ class WriteToolsTest extends TestCase
         $this->writer->method('upsert')->willReturnCallback(fn(int $i): ItemResult => $this->item($i, ItemResult::CREATED, 100 + $i));
 
         $asked = [];
-        $tool = new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger(), static function (string $host) use (&$asked): array {
+        $tool = new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class), static function (string $host) use (&$asked): array {
             $asked[] = $host;
 
             return ['93.184.216.34'];
@@ -546,6 +549,44 @@ class WriteToolsTest extends TestCase
             ->call(['items' => [['name' => 'SEC c" onmouseover="alert(15)']]], $this->full(), $this->ctx());
         new BrandCreateTool($this->writer, $this->reader, $this->audit, new NullLogger())
             ->call(['items' => [['name' => "B's"]]], $this->full(), $this->ctx());
+    }
+
+    public function testHtmlFieldsKeepOnlyClassesListedInSettings(): void
+    {
+        $settings = $this->createStub(ModuleSettings::class);
+        $settings->method('allowedClasses')->willReturn(['block-info']);
+        $html = '<p class="block-info fn_compare">a</p>';
+        $expected = '<p class="block-info">a</p>';
+        $principal = $this->principal([Scope::CATALOG_WRITE, Scope::BLOG_WRITE], ['products', 'categories', 'blog']);
+
+        $products = [];
+        $this->writer->method('upsert')->willReturnCallback(function (int $i, ProductInput $in) use (&$products): ItemResult {
+            $products[] = $in->description;
+            return $this->item($i, ItemResult::UPDATED, 1);
+        });
+        new ProductsUpsertTool($this->writer, $this->reader, $this->audit, new NullLogger(), $settings)
+            ->call(['items' => [['product_id' => 1, 'description' => $html]]], $principal, $this->ctx());
+        $this->assertSame([$expected], $products);
+
+        $this->reader->method('languageId')->willReturn(1);
+        $translated = [];
+        $this->writer->method('translate')->willReturnCallback(function (string $e, int $id, int $l, array $fields) use (&$translated): ItemResult {
+            $translated[] = $fields['description'];
+            return $this->item(0, ItemResult::UPDATED, $id);
+        });
+        new TranslateTool($this->writer, $this->reader, $this->audit, new NullLogger(), $settings)
+            ->call(['items' => [['entity' => 'category', 'id' => 3, 'lang' => 'ru', 'description' => $html]]], $principal, $this->ctx());
+        $this->assertSame([$expected], $translated);
+
+        $posts = [];
+        $blogWriter = $this->createStub(McpBlogWriter::class);
+        $blogWriter->method('upsertPost')->willReturnCallback(function (int $i, PostInput $in) use (&$posts): ItemResult {
+            $posts[] = $in->description;
+            return $this->item($i, ItemResult::UPDATED, 5);
+        });
+        new PostUpsertTool($this->writer, $blogWriter, $this->createStub(McpBlogReader::class), $this->createStub(McpImageStore::class), $this->audit, new NullLogger(), $settings)
+            ->call(['items' => [['id' => 5, 'description' => $html]]], $principal, $this->ctx());
+        $this->assertSame([$expected], $posts);
     }
 
     public function testDryRunIsPassedToWriterAndAudited(): void
@@ -749,7 +790,7 @@ class WriteToolsTest extends TestCase
         $blogWriter->expects($this->never())->method('upsertPost');
         $store = $this->createMock(McpImageStore::class);
         $store->expects($this->never())->method('payloadFor');
-        $tool = new PostUpsertTool($this->writer, $blogWriter, $this->createStub(McpBlogReader::class), $store, $this->audit, new NullLogger());
+        $tool = new PostUpsertTool($this->writer, $blogWriter, $this->createStub(McpBlogReader::class), $store, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
 
         $result = $tool->call(['items' => [
             ['name' => 'X', 'image' => ['url' => 'https://cdn.example.com/a.png', 'data_base64' => 'AAAA', 'filename' => 'a.png']],
