@@ -27,6 +27,8 @@
                 {elseif $message_error == 'bad_ip'}{$mcp_error_text = $btr->sviat_mcp__error_bad_ip|sprintf:$error_detail}{$mcp_error_text|escape}
                 {elseif $message_error == 'bad_origin'}{$mcp_error_text = $btr->sviat_mcp__error_bad_origin|sprintf:$error_detail}{$mcp_error_text|escape}
                 {elseif $message_error == 'too_many_origins'}{$btr->sviat_mcp__error_too_many_origins|escape}
+                {elseif $message_error == 'bad_class'}{$mcp_error_text = $btr->sviat_mcp__error_bad_class|sprintf:$error_detail}{$mcp_error_text|escape}
+                {elseif $message_error == 'too_many_classes'}{$btr->sviat_mcp__error_too_many_classes|escape}
                 {elseif $message_error == 'bad_rate'}{$btr->sviat_mcp__error_bad_rate|escape}
                 {elseif $message_error == 'bad_input'}{$btr->sviat_mcp__error_bad_input|escape}
                 {elseif $message_error == 'form_already_submitted'}{$btr->sviat_mcp__error_form_already_submitted|escape}

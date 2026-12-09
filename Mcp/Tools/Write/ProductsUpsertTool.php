@@ -11,6 +11,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Catalog\FieldRules;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\InputParser;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ItemResult;
 use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\ImageUrlValidator;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
 use Psr\Log\LoggerInterface;
 
 final class ProductsUpsertTool extends AbstractWriteTool
@@ -26,6 +27,7 @@ final class ProductsUpsertTool extends AbstractWriteTool
         private McpCatalogReader $reader,
         McpAuditHelper $audit,
         LoggerInterface $logger,
+        private ModuleSettings $settings,
         private readonly ?\Closure $resolver = null,
     ) {
         parent::__construct($writer, $audit, $logger);
@@ -151,7 +153,7 @@ final class ProductsUpsertTool extends AbstractWriteTool
 
     protected function process(int $index, array $item, Principal $principal, bool $dryRun): ItemResult
     {
-        $parser = new InputParser($this->images);
+        $parser = new InputParser($this->images, $this->settings->allowedClasses());
         $input = $parser->parse($item, $principal);
 
         $productId = is_int($item['product_id'] ?? null) && $item['product_id'] > 0 ? $item['product_id'] : null;

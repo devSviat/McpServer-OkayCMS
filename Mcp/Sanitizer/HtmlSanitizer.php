@@ -35,8 +35,11 @@ class HtmlSanitizer
         'plaintext', 'noembed', 'noframes',
     ];
 
-    /** @throws InputTooLarge when the input exceeds MAX_BYTES */
-    public static function clean(string $html): string
+    /**
+     * @param list<string> $allowedClasses class names kept in a class attribute; every other class is dropped
+     * @throws InputTooLarge when the input exceeds MAX_BYTES
+     */
+    public static function clean(string $html, array $allowedClasses = []): string
     {
         if (strlen($html) > self::MAX_BYTES) {
             throw new InputTooLarge('HTML is longer than ' . self::MAX_BYTES . ' bytes');
@@ -55,24 +58,26 @@ class HtmlSanitizer
             return '';
         }
 
-        return self::renderChildren($body, 0);
+        return self::renderChildren($body, 0, $allowedClasses);
     }
 
-    private static function renderChildren(Node $parent, int $depth): string
+    /** @param list<string> $allowedClasses */
+    private static function renderChildren(Node $parent, int $depth, array $allowedClasses): string
     {
         $out = '';
         foreach ($parent->childNodes as $child) {
             if ($child instanceof Text) {
                 $out .= htmlspecialchars($child->data, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
             } elseif ($child instanceof Element) {
-                $out .= self::renderElement($child, $depth + 1);
+                $out .= self::renderElement($child, $depth + 1, $allowedClasses);
             }
         }
 
         return $out;
     }
 
-    private static function renderElement(Element $element, int $depth): string
+    /** @param list<string> $allowedClasses */
+    private static function renderElement(Element $element, int $depth, array $allowedClasses): string
     {
         if ($depth > self::MAX_DEPTH) {
             return htmlspecialchars((string) $element->textContent, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -84,24 +89,34 @@ class HtmlSanitizer
             return '';
         }
         if (!in_array($name, self::ALLOWED, true)) {
-            return self::renderChildren($element, $depth);
+            return self::renderChildren($element, $depth, $allowedClasses);
         }
         // A relative src makes every visitor's browser send a GET to the shop itself (e.g. /cart?delete=1).
         if ($name === 'img' && self::absoluteHttps($element->getAttribute('src')) === null) {
             return '';
         }
 
-        $open = '<' . $name . self::renderAttributes($element, $name) . '>';
+        $open = '<' . $name . self::renderAttributes($element, $name, $allowedClasses) . '>';
         if (in_array($name, self::VOID, true)) {
             return $open;
         }
 
-        return $open . self::renderChildren($element, $depth) . '</' . $name . '>';
+        return $open . self::renderChildren($element, $depth, $allowedClasses) . '</' . $name . '>';
     }
 
-    private static function renderAttributes(Element $element, string $name): string
+    /** @param list<string> $allowedClasses */
+    private static function renderAttributes(Element $element, string $name, array $allowedClasses): string
     {
         $attributes = [];
+
+        // Theme scripts bind behaviour to classes (e.g. fn_* in OkayCMS themes), so only classes the manager listed pass.
+        if ($allowedClasses !== [] && $element->hasAttribute('class')) {
+            $tokens = preg_split('/[\t\n\f\r ]+/', (string) $element->getAttribute('class'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $kept = array_values(array_unique(array_filter($tokens, static fn(string $token) => in_array($token, $allowedClasses, true))));
+            if ($kept !== []) {
+                $attributes['class'] = implode(' ', $kept);
+            }
+        }
 
         if ($name === 'a' && self::isSafeUrl($element->getAttribute('href'), ['http', 'https', 'mailto'])) {
             $attributes['href'] = $element->getAttribute('href');

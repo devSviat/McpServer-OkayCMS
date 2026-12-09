@@ -56,7 +56,8 @@ final readonly class PostInput
      * @param array<string, mixed> $item
      * @throws ItemRefused
      */
-    public static function fromArray(array $item, McpBlogReader $reader): self
+    /** @param list<string> $allowedClasses CSS classes HtmlSanitizer keeps */
+    public static function fromArray(array $item, McpBlogReader $reader, array $allowedClasses = []): self
     {
         $errors = [];
         foreach (array_keys($item) as $key) {
@@ -70,8 +71,8 @@ final readonly class PostInput
         $id = self::id($item, 'id', $errors);
         $name = self::text($item, 'name', self::NAME_MAX, $errors, true);
         $url = self::url($item, $errors);
-        $annotation = self::html($item, 'annotation', $errors);
-        $description = self::html($item, 'description', $errors);
+        $annotation = self::html($item, 'annotation', $errors, $allowedClasses);
+        $description = self::html($item, 'description', $errors, $allowedClasses);
         $metaTitle = self::text($item, 'meta_title', self::META_MAX, $errors);
         $metaKeywords = self::text($item, 'meta_keywords', self::META_MAX, $errors);
         $metaDescription = self::text($item, 'meta_description', self::META_MAX, $errors);
@@ -189,8 +190,11 @@ final readonly class PostInput
         return $clean;
     }
 
-    /** @param list<string> $errors */
-    private static function html(array $item, string $key, array &$errors): ?string
+    /**
+     * @param list<string> $errors
+     * @param list<string> $allowedClasses
+     */
+    private static function html(array $item, string $key, array &$errors, array $allowedClasses): ?string
     {
         if (!array_key_exists($key, $item)) {
             return null;
@@ -200,7 +204,7 @@ final readonly class PostInput
             return null;
         }
         try {
-            $clean = HtmlSanitizer::clean($item[$key]);
+            $clean = HtmlSanitizer::clean($item[$key], $allowedClasses);
         } catch (InputTooLarge) {
             $errors[] = $key . ': HTML is too large';
             return null;

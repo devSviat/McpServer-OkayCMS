@@ -91,7 +91,7 @@ return [
     ],
     ProductsUpsertTool::class => [
         'class' => ProductsUpsertTool::class,
-        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class), new SR(ModuleSettings::class)],
     ],
     BrandCreateTool::class => [
         'class' => BrandCreateTool::class,
@@ -115,7 +115,7 @@ return [
     ],
     TranslateTool::class => [
         'class' => TranslateTool::class,
-        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class), new SR(ModuleSettings::class)],
     ],
     McpCatalogReader::class => [
         'class' => McpCatalogReader::class,
@@ -139,7 +139,7 @@ return [
     ],
     PostUpsertTool::class => [
         'class' => PostUpsertTool::class,
-        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpBlogWriter::class), new SR(McpBlogReader::class), new SR(McpImageStore::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpBlogWriter::class), new SR(McpBlogReader::class), new SR(McpImageStore::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class), new SR(ModuleSettings::class)],
     ],
     PostVisibilitySetTool::class => [
         'class' => PostVisibilitySetTool::class,

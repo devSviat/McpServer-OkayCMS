@@ -37,6 +37,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostVisibilitySetTool;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Okay\Modules\Sviat\McpServer\ModuleSettings;
 
 /**
  * Запис блогу й картинок з реальним writer-ом; база в транзакції, що відкочується, файли — у
@@ -106,7 +107,7 @@ class BlogWriteToolsDatabaseTest extends TestCase
             McpCatalogWriter::class => $catalogWriter,
             McpImageStore::class => $this->imageStore,
         ]));
-        $this->upsert = new PostUpsertTool($catalogWriter, $this->blogWriter, $blogReader, $this->imageStore, $this->audit, new NullLogger());
+        $this->upsert = new PostUpsertTool($catalogWriter, $this->blogWriter, $blogReader, $this->imageStore, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
         $this->categoryCreate = new BlogCategoryCreateTool($catalogWriter, $this->blogWriter, $catalogReader, $this->audit, new NullLogger());
         $this->imageSet = new ImageSetTool($catalogWriter, $this->imageStore, $this->audit, new NullLogger());
         $this->visibility = new PostVisibilitySetTool($catalogWriter, $this->blogWriter, $this->audit, new NullLogger());

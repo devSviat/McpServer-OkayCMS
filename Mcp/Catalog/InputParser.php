@@ -36,8 +36,11 @@ class InputParser
     /** @var list<string> errors of the last parse() that exist only because the token lacks a scope */
     private array $scopeDenials = [];
 
-    public function __construct(private readonly ImageUrlValidator $images = new ImageUrlValidator())
-    {
+    /** @param list<string> $allowedClasses CSS classes HtmlSanitizer keeps */
+    public function __construct(
+        private readonly ImageUrlValidator $images = new ImageUrlValidator(),
+        private readonly array $allowedClasses = [],
+    ) {
     }
 
     /** @return ProductInput|list<string> */
@@ -192,7 +195,7 @@ class InputParser
             return null;
         }
         try {
-            $clean = HtmlSanitizer::clean($raw[$key]);
+            $clean = HtmlSanitizer::clean($raw[$key], $this->allowedClasses);
         } catch (InputTooLarge) {
             $this->error($key, 'HTML is too large');
             return null;

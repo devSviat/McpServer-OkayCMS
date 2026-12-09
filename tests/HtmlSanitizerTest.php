@@ -94,6 +94,31 @@ class HtmlSanitizerTest extends TestCase
         }
     }
 
+    public static function classCases(): iterable
+    {
+        yield 'listed class kept' => ['<p class="block-info">a</p>', '<p class="block-info">a</p>'];
+        yield 'unlisted classes dropped, listed kept' => ['<p class="fn_compare block-info x">a</p>', '<p class="block-info">a</p>'];
+        yield 'only unlisted: no attribute' => ['<p class="fn_wishlist">a</p>', '<p>a</p>'];
+        yield 'match is exact and case-sensitive' => ['<p class="Block-info block-info-x">a</p>', '<p>a</p>'];
+        yield 'duplicates and whitespace collapsed' => ["<span class=\"  note\tblock-info  note \">a</span>", '<span class="note block-info">a</span>'];
+        yield 'quote cannot break out' => ['<p class=\'block-info" onclick="alert(1)\'>a</p>', '<p>a</p>'];
+        yield 'unwrapped tag loses its class' => ['<div class="block-info">a</div>', 'a'];
+        yield 'dropped tag stays dropped' => ['<script class="block-info">x</script>t', 't'];
+    }
+
+    #[DataProvider('classCases')]
+    public function testListedClassesPass(string $input, string $expected): void
+    {
+        $once = HtmlSanitizer::clean($input, ['block-info', 'note']);
+        $this->assertSame($expected, $once);
+        $this->assertSame($once, HtmlSanitizer::clean($once, ['block-info', 'note']));
+    }
+
+    public function testNoListMeansNoClass(): void
+    {
+        $this->assertSame('<p>a</p>', HtmlSanitizer::clean('<p class="block-info">a</p>'));
+    }
+
     public function testAttributeLeavesNoUnsafeUrlAfterReparse(): void
     {
         $once = HtmlSanitizer::clean('<a href="javascript&colon;alert(1)">a</a><img src="javascript:alert(1)">');

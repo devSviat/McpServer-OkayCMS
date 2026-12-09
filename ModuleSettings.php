@@ -15,6 +15,8 @@ class ModuleSettings
     public const int DEFAULT_RATE_PER_TOKEN = 120;
     public const int DEFAULT_RATE_FAILED_PER_IP = 10;
 
+    public const string CLASS_PATTERN = '/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/';
+
     public function __construct(private Settings $settings)
     {
     }
@@ -48,6 +50,30 @@ class ModuleSettings
             static fn(string $origin) => $origin !== '',
         )));
         $this->settings->set(self::PREFIX . 'allowed_origins', $clean);
+    }
+
+    /**
+     * CSS-класи, які агент може лишити в HTML-полях; решту санітайзер прибирає.
+     *
+     * @return list<string>
+     */
+    public function allowedClasses(): array
+    {
+        $value = $this->settings->get(self::PREFIX . 'allowed_classes');
+        if (!is_array($value)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $value,
+            static fn(mixed $class) => is_string($class) && preg_match(self::CLASS_PATTERN, $class) === 1,
+        ));
+    }
+
+    /** @param list<string> $classes already validated against CLASS_PATTERN */
+    public function setAllowedClasses(array $classes): void
+    {
+        $this->settings->set(self::PREFIX . 'allowed_classes', array_values(array_unique($classes)));
     }
 
     public function ratePerToken(): int
