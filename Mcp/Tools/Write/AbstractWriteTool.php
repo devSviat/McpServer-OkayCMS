@@ -27,7 +27,7 @@ abstract class AbstractWriteTool implements ToolInterface
 
     private const string DENIED = 'denied';
     private const array SUMMARY_ORDER = [
-        ItemResult::CREATED, ItemResult::UPDATED, ItemResult::UNCHANGED, ItemResult::ERROR, self::DENIED, ItemResult::DRY_RUN,
+        ItemResult::CREATED, ItemResult::UPDATED, ItemResult::DELETED, ItemResult::UNCHANGED, ItemResult::ERROR, self::DENIED, ItemResult::DRY_RUN,
     ];
     private const string INTERNAL_ERROR = 'internal error; the item was not saved, see the shop log.';
 
