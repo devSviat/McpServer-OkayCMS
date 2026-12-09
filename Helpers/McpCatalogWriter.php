@@ -161,13 +161,50 @@ class McpCatalogWriter
         $result = $this->guarded(0, function () use ($entity, $id, $langId, $fields, $dryRun): ItemResult {
             $this->knownLanguage($langId);
             if ($langId === (int) ($this->languages->getMainLanguage()->id ?? 0)) {
-                throw new WriteRejected(['lang: this is the main language of the shop; its texts are the shared names, change them in the admin'], $id);
+                throw new WriteRejected(['lang: this is the main language of the shop; its texts are the shared names; for categories and brands use okay_catalog_texts_update, features are renamed in the admin'], $id);
             }
 
             return $this->inLanguage($langId, fn(): ItemResult => $this->atomically(
                 fn(): ItemResult => $this->translateItem($entity, $id, $fields, $dryRun),
                 !$dryRun,
             ));
+        });
+
+        return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
+    }
+
+    /**
+     * Texts and meta of a category or brand in any language, the main one included. Same path as
+     * translate(): admin helpers, then a read-back of every field.
+     *
+     * @param string $entity category|brand
+     * @param int|null $langId null means the main language
+     * @param array<string, string> $fields already cleaned lang-table fields
+     */
+    public function updateTexts(string $entity, int $id, ?int $langId, array $fields, bool $dryRun): ItemResult
+    {
+        $result = $this->guarded(0, function () use ($entity, $id, $langId, $fields, $dryRun): ItemResult {
+            if (!in_array($entity, ['category', 'brand'], true)) {
+                throw new WriteRejected(['entity: must be category or brand'], $id);
+            }
+            $mainId = (int) ($this->languages->getMainLanguage()->id ?? 0);
+            $langId ??= $mainId;
+            $this->knownLanguage($langId);
+
+            $result = $this->inLanguage($langId, fn(): ItemResult => $this->atomically(
+                fn(): ItemResult => $this->translateItem($entity, $id, $fields, $dryRun),
+                !$dryRun,
+            ));
+            // A feed may take product_type in its own language, so a rename in any language can reach a feed.
+            if ($entity === 'category' && isset($result->changes['name'])
+                && in_array($result->status, [ItemResult::UPDATED, ItemResult::DRY_RUN], true)) {
+                $result = new ItemResult($result->index, $result->status, $result->productId, $result->errors, $result->changes + [
+                    'warning' => 'the category name is part of product_type in product feeds (Google Merchant) of this language for every product of this category; '
+                        . 'feed rules and ad campaigns that match on product_type will see the new name',
+                ]);
+            }
+
+            return $result;
         });
 
         return ExtenderFacade::execute(__METHOD__, $result, func_get_args());

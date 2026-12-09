@@ -5,6 +5,7 @@ namespace Modules\Sviat\McpServer;
 use Okay\Core\OkayContainer\Reference\ServiceReference;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\BlogInfoTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\BrandsListTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CatalogTextsGetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\CategoriesTreeTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\FeaturesListTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\PostGetTool;
@@ -22,6 +23,7 @@ use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PostVisibilitySetTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PricesUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductsUpsertTool;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CatalogTextsUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\TranslateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\VisibilitySetTool;
 use PHPUnit\Framework\TestCase;
@@ -50,6 +52,8 @@ class ReadToolsRegistrationTest extends TestCase
         BlogCategoryCreateTool::class,
         PostVisibilitySetTool::class,
         ImageSetTool::class,
+        CatalogTextsGetTool::class,
+        CatalogTextsUpdateTool::class,
     ];
 
     private static function services(): array
@@ -70,7 +74,7 @@ class ReadToolsRegistrationTest extends TestCase
         }
 
         $this->assertEqualsCanonicalizing(self::TOOLS, $added);
-        $this->assertCount(20, $added);
+        $this->assertCount(22, $added);
     }
 
     public function testEveryToolHasServiceEntryWithResolvableArguments(): void

@@ -44,6 +44,10 @@ abstract class AbstractReadTool implements ToolInterface
     {
         try {
             $this->rejectUnknownArguments($args);
+            $missing = array_diff($this->argumentPermissions($args), $principal->managerPermissions);
+            if ($missing !== []) {
+                throw new \InvalidArgumentException('Permission denied: the manager lacks "' . implode('", "', $missing) . '"');
+            }
             $structured = $this->read($args);
         } catch (\InvalidArgumentException $e) {
             $this->writeAudit(fn() => $this->audit->record(
@@ -73,6 +77,17 @@ abstract class AbstractReadTool implements ToolInterface
         } catch (\Throwable $e) {
             $this->logger->error('McpServer: audit write failed for ' . $this->name() . ': ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Manager permissions that depend on the arguments, checked on top of requiredPermissions().
+     *
+     * @param array<string, mixed> $args
+     * @return list<string>
+     */
+    protected function argumentPermissions(array $args): array
+    {
+        return [];
     }
 
     /** @return array<string, mixed> */

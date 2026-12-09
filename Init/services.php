@@ -36,9 +36,9 @@ use Okay\Modules\Sviat\McpServer\Mcp\Pipeline;
 use Okay\Modules\Sviat\McpServer\Mcp\Protocol;
 use Okay\Modules\Sviat\McpServer\Mcp\RateLimiter;
 use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\ImageUrlValidator;
-use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\{BlogInfoTool,BrandsListTool,CategoriesTreeTool,FeaturesListTool,PostGetTool,PostsSearchTool,ProductGetTool,ProductsSearchTool,ShopInfoTool};
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Read\{BlogInfoTool,BrandsListTool,CatalogTextsGetTool,CategoriesTreeTool,FeaturesListTool,PostGetTool,PostsSearchTool,ProductGetTool,ProductsSearchTool,ShopInfoTool};
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\ToolRegistry;
-use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\{BlogCategoryCreateTool,BrandCreateTool,CategoryCreateTool,FeatureCreateTool,ImageSetTool,PostUpsertTool,PostVisibilitySetTool,PricesUpdateTool,ProductsUpsertTool,TranslateTool,VisibilitySetTool};
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\{BlogCategoryCreateTool,BrandCreateTool,CatalogTextsUpdateTool,CategoryCreateTool,FeatureCreateTool,ImageSetTool,PostUpsertTool,PostVisibilitySetTool,PricesUpdateTool,ProductsUpsertTool,TranslateTool,VisibilitySetTool};
 use Psr\Log\LoggerInterface;
 
 return [
@@ -112,6 +112,14 @@ return [
     FeatureCreateTool::class => [
         'class' => FeatureCreateTool::class,
         'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    CatalogTextsGetTool::class => [
+        'class' => CatalogTextsGetTool::class,
+        'arguments' => [new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class)],
+    ],
+    CatalogTextsUpdateTool::class => [
+        'class' => CatalogTextsUpdateTool::class,
+        'arguments' => [new SR(McpCatalogWriter::class), new SR(McpCatalogReader::class), new SR(McpAuditHelper::class), new SR(LoggerInterface::class), new SR(ModuleSettings::class)],
     ],
     TranslateTool::class => [
         'class' => TranslateTool::class,
@@ -217,6 +225,8 @@ return [
             ['method' => 'add', 'arguments' => [new SR(PricesUpdateTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(FeatureCreateTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(TranslateTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(CatalogTextsGetTool::class)]],
+            ['method' => 'add', 'arguments' => [new SR(CatalogTextsUpdateTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(BlogInfoTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(PostsSearchTool::class)]],
             ['method' => 'add', 'arguments' => [new SR(PostGetTool::class)]],

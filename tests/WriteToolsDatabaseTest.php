@@ -18,6 +18,8 @@ use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogWriter;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Scope;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\CallContext;
+use Okay\Entities\BrandsEntity;
+use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\CatalogTextsUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\PricesUpdateTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\ProductsUpsertTool;
 use Okay\Modules\Sviat\McpServer\Mcp\Tools\Write\VisibilitySetTool;
@@ -37,6 +39,7 @@ class WriteToolsDatabaseTest extends TestCase
     private McpCatalogReader $reader;
     private int $productId;
     private int $variantId;
+    private Languages $languages;
 
     protected function setUp(): void
     {
@@ -52,6 +55,7 @@ class WriteToolsDatabaseTest extends TestCase
 
         $this->entities = $locator->getService(EntityFactory::class);
         $languages = $locator->getService(Languages::class);
+        $this->languages = $languages;
         $this->audit = new McpAuditHelper($this->entities, $locator->getService(Settings::class));
 
         $services = require dirname(__DIR__, 4) . '/Okay/Modules/Sviat/McpServer/Init/services.php';
@@ -142,5 +146,136 @@ class WriteToolsDatabaseTest extends TestCase
 
         $this->assertSame('updated', $result->structured['results'][0]['status']);
         $this->assertEquals(1, $this->entities->get(ProductsEntity::class)->get($this->productId)->visible);
+    }
+
+    private function texts(): CatalogTextsUpdateTool
+    {
+        return new CatalogTextsUpdateTool($this->writer, $this->reader, $this->audit, new NullLogger(), $this->createStub(ModuleSettings::class));
+    }
+
+    /** @return array<string, mixed> перший рядок результату */
+    private function updateTexts(array $item, bool $dryRun = false, ?Principal $principal = null): array
+    {
+        return $this->texts()->call(['items' => [$item], 'dry_run' => $dryRun], $principal ?? $this->principal([Scope::CATALOG_WRITE]), $this->ctx())->structured['results'][0];
+    }
+
+    private function otherLanguage(): object
+    {
+        foreach ($this->languages->getAllLanguages() as $language) {
+            if ((int) $language->id !== (int) $this->languages->getMainLanguage()->id) {
+                return $language;
+            }
+        }
+        $this->fail('для перевірки потрібні щонайменше дві мови');
+    }
+
+    private function rowIn(string $class, int $id, ?int $langId = null): object
+    {
+        $before = $this->languages->getLangId();
+        $this->languages->setLangId($langId ?? (int) $this->languages->getMainLanguage()->id);
+        try {
+            $entities = $this->entities->get($class);
+            if ($entities instanceof CategoriesEntity) {
+                $entities->initCategories();
+            }
+
+            return $entities->get($id);
+        } finally {
+            $this->languages->setLangId($before);
+        }
+    }
+
+    private function category(): int
+    {
+        return (int) $this->entities->get(CategoriesEntity::class)->add(['name' => 'Mcpwt texts', 'url' => 'mcpwt-texts', 'parent_id' => 0, 'visible' => 1, 'meta_title' => 'Old title']);
+    }
+
+    public function testCatalogTextsUpdateWritesMainLanguageOnly(): void
+    {
+        $id = $this->category();
+        $other = $this->otherLanguage();
+        $otherBefore = $this->rowIn(CategoriesEntity::class, $id, (int) $other->id);
+
+        $result = $this->updateTexts(['entity' => 'category', 'id' => $id, 'name_h1' => 'Запчастини', 'annotation' => '<p>Коротко</p>', 'description' => '<h2>Як обрати</h2><p>Текст</p>', 'meta_title' => 'Новий title']);
+
+        $this->assertSame('updated', $result['status'], implode('; ', $result['errors']));
+        $main = $this->rowIn(CategoriesEntity::class, $id);
+        $this->assertSame(['Запчастини', '<p>Коротко</p>', '<h2>Як обрати</h2><p>Текст</p>', 'Новий title'], [$main->name_h1, $main->annotation, $main->description, $main->meta_title]);
+        $after = $this->rowIn(CategoriesEntity::class, $id, (int) $other->id);
+        $this->assertSame([(string) $otherBefore->meta_title, (string) $otherBefore->name_h1], [(string) $after->meta_title, (string) $after->name_h1]);
+    }
+
+    public function testCatalogTextsUpdateWritesOtherLanguage(): void
+    {
+        $id = $this->category();
+        $other = $this->otherLanguage();
+
+        $result = $this->updateTexts(['entity' => 'category', 'id' => $id, 'lang' => (string) $other->label, 'meta_title' => 'Other title']);
+
+        $this->assertSame('updated', $result['status'], implode('; ', $result['errors']));
+        $this->assertSame('Other title', (string) $this->rowIn(CategoriesEntity::class, $id, (int) $other->id)->meta_title);
+        $this->assertSame('Old title', (string) $this->rowIn(CategoriesEntity::class, $id)->meta_title);
+    }
+
+    public function testCatalogTextsUpdateSanitizesAndRefuses(): void
+    {
+        $id = $this->category();
+
+        $html = $this->updateTexts(['entity' => 'category', 'id' => $id, 'description' => '<p onclick="x()">Ok</p><script>alert(1)</script>']);
+        $blank = $this->updateTexts(['entity' => 'category', 'id' => $id, 'name' => '  ']);
+        $feature = $this->updateTexts(['entity' => 'feature', 'id' => $id, 'name' => 'X']);
+        $missing = $this->updateTexts(['entity' => 'brand', 'id' => 2_000_000_000, 'name' => 'X']);
+        $nothing = $this->updateTexts(['entity' => 'category', 'id' => $id]);
+
+        $this->assertSame('updated', $html['status'], implode('; ', $html['errors']));
+        $description = (string) $this->rowIn(CategoriesEntity::class, $id)->description;
+        $this->assertStringContainsString('Ok', $description);
+        $this->assertStringNotContainsString('script', $description);
+        $this->assertStringNotContainsString('onclick', $description);
+        $this->assertSame(['error', 'error', 'error', 'error'], [$blank['status'], $feature['status'], $missing['status'], $nothing['status']]);
+        $this->assertStringContainsString('not found', implode(' ', $missing['errors']));
+        $this->assertSame('Mcpwt texts', (string) $this->rowIn(CategoriesEntity::class, $id)->name);
+    }
+
+    public function testCatalogTextsUpdateDryRunAndUnchanged(): void
+    {
+        $id = $this->category();
+
+        $dry = $this->updateTexts(['entity' => 'category', 'id' => $id, 'meta_title' => 'Dry'], dryRun: true);
+        $same = $this->updateTexts(['entity' => 'category', 'id' => $id, 'meta_title' => 'Old title']);
+
+        $this->assertSame(['dry_run', 'unchanged'], [$dry['status'], $same['status']]);
+        $this->assertSame('Old title', (string) $this->rowIn(CategoriesEntity::class, $id)->meta_title);
+    }
+
+    public function testCategoryRenameWarnsAboutFeed(): void
+    {
+        $id = $this->category();
+        $brand = (int) $this->entities->get(BrandsEntity::class)->add(['name' => 'Mcpwt brand', 'url' => 'mcpwt-brand', 'visible' => 1]);
+
+        $category = $this->updateTexts(['entity' => 'category', 'id' => $id, 'name' => 'Mcpwt renamed']);
+        $brandRename = $this->updateTexts(['entity' => 'brand', 'id' => $brand, 'name' => 'Mcpwt brand 2']);
+        $meta = $this->updateTexts(['entity' => 'category', 'id' => $id, 'meta_title' => 'T']);
+        // A feed may build product_type per language, so a rename in any language can reach a feed.
+        $other = $this->updateTexts(['entity' => 'category', 'id' => $id, 'lang' => $this->otherLanguage()->label, 'name' => 'Mcpwt other name']);
+
+        $this->assertSame('updated', $category['status'], implode('; ', $category['errors']));
+        $this->assertStringContainsString('product_type', (string) ($category['changes']['warning'] ?? ''));
+        $this->assertSame('Mcpwt renamed', (string) $this->rowIn(CategoriesEntity::class, $id)->name);
+        $this->assertSame('updated', $brandRename['status'], implode('; ', $brandRename['errors']));
+        $this->assertArrayNotHasKey('warning', $brandRename['changes']);
+        $this->assertArrayNotHasKey('warning', $meta['changes']);
+        $this->assertSame('updated', $other['status'], implode('; ', $other['errors']));
+        $this->assertStringContainsString('product_type', (string) ($other['changes']['warning'] ?? ''));
+    }
+
+    public function testCatalogTextsUpdateNeedsEntityPermission(): void
+    {
+        $id = $this->category();
+
+        $result = $this->updateTexts(['entity' => 'category', 'id' => $id, 'meta_title' => 'X'], principal: new Principal(1, 1, [Scope::CATALOG_WRITE], ['products', 'brands']));
+
+        $this->assertSame('denied', $result['status']);
+        $this->assertSame('Old title', (string) $this->rowIn(CategoriesEntity::class, $id)->meta_title);
     }
 }

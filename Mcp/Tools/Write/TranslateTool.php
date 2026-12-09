@@ -8,15 +8,13 @@ use Okay\Modules\Sviat\McpServer\Helpers\McpCatalogWriter;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Principal;
 use Okay\Modules\Sviat\McpServer\Mcp\Auth\Scope;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ItemResult;
-use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\AngleBracketReference;
-use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\HtmlSanitizer;
-use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\InputTooLarge;
-use Okay\Modules\Sviat\McpServer\Mcp\Sanitizer\TextField;
 use Okay\Modules\Sviat\McpServer\ModuleSettings;
 use Psr\Log\LoggerInterface;
 
 final class TranslateTool extends AbstractWriteTool
 {
+    use CleansTextFields;
+
     /** Право менеджера, яке потрібне сутності поверх права products самого інструмента. */
     private const array ENTITY_PERMISSION = [
         'category' => 'categories',
@@ -40,12 +38,7 @@ final class TranslateTool extends AbstractWriteTool
      * Поля, які шаблони ядра друкують в атрибуті без |escape: product.tpl тем (title опису
      * характеристики) і модуль Feeds (назви категорій і характеристик). Лапки в них кодуються.
      */
-    // feature.description is MEDIUMTEXT on both cores, so only names can outgrow their column once encoded.
-    private const array VARCHAR_FIELDS = ['name'];
     private const array QUOTED_FIELDS = ['category' => ['name'], 'feature' => ['name', 'description']];
-
-    /** Без цих полів запис перейменував би сутність порожнім рядком. */
-    private const array NON_EMPTY = ['name', 'value'];
 
     public function __construct(
         McpCatalogWriter $writer,
@@ -65,7 +58,7 @@ final class TranslateTool extends AbstractWriteTool
     public function description(): string
     {
         return 'Write translations of categories, brands, features and feature values into a non-main language (batch of up to ' . self::MAX_ITEMS . '). '
-            . 'Only the row of the given language changes; the main language is refused because it is the shared name used everywhere (rename it in the admin). '
+            . 'Only the row of the given language changes; the main language is refused (categories and brands: use okay_catalog_texts_update; features: the admin). '
             . 'Fields: category and brand: name, meta_title, meta_keywords, meta_description, description (HTML, sanitized); feature: name, description (plain text); feature_value: value (value_id from okay_product_get). '
             . 'The url and the filter slug (translit) of a value are not changed. Product texts are translated with okay_products_upsert and "lang". '
             . 'Each entity needs its manager permission (categories, brands, features). Unchanged texts are reported as unchanged. Run with dry_run: true first.';
@@ -155,49 +148,12 @@ final class TranslateTool extends AbstractWriteTool
             if (!array_key_exists($field, $item)) {
                 continue;
             }
-            $fields[$field] = self::clean($field, $item[$field], $max, in_array($field, self::QUOTED_FIELDS[$entity] ?? [], true), $this->settings->allowedClasses());
+            $fields[$field] = self::cleanTextField($field, $item[$field], $max, in_array($field, self::QUOTED_FIELDS[$entity] ?? [], true), $this->settings->allowedClasses());
         }
         if ($fields === []) {
             throw new ItemRefused(['nothing to translate; pass ' . implode(', ', array_keys($allowed))]);
         }
 
         return $this->writer->translate($entity, $id, $langId, $fields, $dryRun);
-    }
-
-    /** @param list<string> $allowedClasses */
-    private static function clean(string $field, mixed $value, ?int $max, bool $encodeQuotes, array $allowedClasses): string
-    {
-        if (!is_string($value)) {
-            throw new ItemRefused([$field . ': must be a string']);
-        }
-        if ($max === null) {
-            try {
-                $clean = HtmlSanitizer::clean($value, $allowedClasses);
-            } catch (InputTooLarge) {
-                throw new ItemRefused([$field . ': HTML is too large']);
-            }
-            if (strlen($clean) > HtmlSanitizer::MAX_BYTES) {
-                throw new ItemRefused([$field . ': too long after cleaning (max ' . HtmlSanitizer::MAX_BYTES . ' bytes)']);
-            }
-
-            return $clean;
-        }
-
-        try {
-            $clean = TextField::clean($value);
-        } catch (AngleBracketReference $e) {
-            throw new ItemRefused([$field . ': ' . $e->getMessage()]);
-        }
-        if (mb_strlen($clean) > $max) {
-            throw new ItemRefused([$field . ': must be at most ' . $max . ' characters']);
-        }
-        if ($clean === '' && in_array($field, self::NON_EMPTY, true)) {
-            throw new ItemRefused([$field . ': must not be empty']);
-        }
-        if (!$encodeQuotes) {
-            return $clean;
-        }
-
-        return in_array($field, self::VARCHAR_FIELDS, true) ? self::encodedName($field, $clean, $max) : TextField::encodeQuotes($clean);
     }
 }

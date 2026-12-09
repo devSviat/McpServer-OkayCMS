@@ -139,9 +139,11 @@ class HtmlSanitizer
             }
         }
 
+        // The core fills {$...} in descriptions with strtr after this, so a placeholder in an attribute
+        // would receive a raw category or brand name; &#123; reads the same and no longer matches.
         $out = '';
         foreach ($attributes as $attribute => $value) {
-            $out .= ' ' . $attribute . '="' . htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+            $out .= ' ' . $attribute . '="' . strtr(htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), ['{' => '&#123;']) . '"';
         }
 
         return $out;

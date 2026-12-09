@@ -113,8 +113,8 @@ Claude Code питає дозволу перед кожною дією («Do you
 
 | Право | У формі | Інструменти |
 |---|---|---|
-| `catalog:read` | «Переглядати каталог» | `okay_shop_info`, `okay_products_search`, `okay_product_get`, `okay_categories_tree`, `okay_brands_list`, `okay_features_list` |
-| `catalog:write` | «Додавати й редагувати товари» | `okay_products_upsert` (до 50 за раз), `okay_brand_create`, `okay_category_create`, `okay_feature_create`, `okay_translate` |
+| `catalog:read` | «Переглядати каталог» | `okay_shop_info`, `okay_products_search`, `okay_product_get`, `okay_categories_tree`, `okay_brands_list`, `okay_features_list`, `okay_catalog_texts_get` |
+| `catalog:write` | «Додавати й редагувати товари» | `okay_products_upsert` (до 50 за раз), `okay_brand_create`, `okay_category_create`, `okay_feature_create`, `okay_translate`, `okay_catalog_texts_update` |
 | `prices:write` | «Змінювати ціни» | `okay_prices_update`; без нього товар не створити |
 | `stock:write` | «Змінювати залишки» | залишок в `okay_prices_update` і `okay_products_upsert` |
 | `catalog:publish` | «Показувати й ховати на сайті» | `okay_visibility_set` |
@@ -123,7 +123,8 @@ Claude Code питає дозволу перед кожною дією («Do you
 | `blog:publish` | «Показувати й ховати статті» | `okay_post_visibility_set` |
 
 `okay_image_set` (картинка категорії чи бренду, заміна фото товару) потребує `catalog:write`, а для
-категорії чи бренду ще й права менеджера «Категорії» чи «Бренди». Для прав блогу менеджеру потрібне право «Блог», для
+категорії чи бренду ще й права менеджера «Категорії» чи «Бренди». Так само `okay_catalog_texts_update`
+потребує «Категорії» чи «Бренди». Для прав блогу менеджеру потрібне право «Блог», для
 `okay_blog_category_create` ще й «Категорії блогу». Права наявного токена не змінюються: щоб дати
 нові, створіть новий токен і відкличте старий (див. «Новий токен»).
 
@@ -163,7 +164,10 @@ Streamable HTTP без стану: лише `POST /mcp`, відповіді `app
   урахування регістру. Властивість не з основної категорії модуль прив'язує до неї (з правом
   «Властивості»), бо картка в адмінці інакше зітре значення. Нова властивість поза фільтром;
   прив'язана властивість з `in_filter = 1` може з'явитися у фільтрі категорії.
-- `okay_translate` пише лише неосновну мову.
+- `okay_translate` пише лише неосновну мову. Тексти й meta категорій і брендів будь-якою мовою,
+  основною теж, змінює `okay_catalog_texts_update`: назву, H1, анотацію, опис, meta. URL, батьківська
+  категорія й видимість ним не змінюються. Нова назва категорії потрапляє в `product_type` фідів
+  тієї самої мови, і результат про це попереджає.
 - Нова стаття й нова категорія блогу приховані. Список рекомендованих товарів статті замінюється
   цілком, порядок зберігається; якщо хоч одного товару немає, відхиляється весь елемент. Авторів
   агент лише читає.
