@@ -9,6 +9,9 @@ use Okay\Core\Translit;
 use Okay\Entities\BlogEntity;
 use Okay\Entities\BrandsEntity;
 use Okay\Entities\CategoriesEntity;
+use Okay\Entities\ImagesEntity;
+use Okay\Entities\ProductsEntity;
+use Okay\Modules\Sviat\McpServer\Entities\McpImageSourcesEntity;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ImagePayload;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ItemResult;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\StoredImage;
@@ -36,6 +39,7 @@ class McpImageStore
     public const int MAX_PIXELS = 40_000_000;
     // 50 items at TIMEOUT seconds each would hold one PHP worker for 15+ minutes.
     public const int MAX_DOWNLOADS_PER_CALL = 10;
+    private const int PRODUCT_IMAGES_LIMIT = 500;
 
     private const array EXTENSIONS = [
         IMAGETYPE_JPEG => 'jpg',
@@ -44,11 +48,13 @@ class McpImageStore
         IMAGETYPE_WEBP => 'webp',
     ];
 
-    /** entity => [entity class, originals dir config key, resized dir config key] */
+    /** entity => [entity class, originals dir config key, resized dir config key, image name column] */
     private const array TARGETS = [
-        'post' => [BlogEntity::class, 'original_blog_dir', 'resized_blog_dir'],
-        'category' => [CategoriesEntity::class, 'original_categories_dir', 'resized_categories_dir'],
-        'brand' => [BrandsEntity::class, 'original_brands_dir', 'resized_brands_dir'],
+        'post' => [BlogEntity::class, 'original_blog_dir', 'resized_blog_dir', 'image'],
+        'category' => [CategoriesEntity::class, 'original_categories_dir', 'resized_categories_dir', 'image'],
+        'brand' => [BrandsEntity::class, 'original_brands_dir', 'resized_brands_dir', 'image'],
+        // One row of a product's images, addressed by the images row id.
+        'product_image' => [ImagesEntity::class, 'original_images_dir', 'resized_images_dir', 'filename'],
     ];
 
     /** @var \Closure(string, string): array{status:int, location:?string, body:string} */
@@ -147,25 +153,29 @@ class McpImageStore
      * caller's transaction may still roll the row back to it, so the caller removes it with
      * discardPrevious() after the commit. If the update fails, the new file is removed.
      *
-     * @param string $entity post, category or brand
+     * @param string $entity post, category, brand or product_image
      * @throws WriteRejected
      */
     public function store(string $entity, int $id, ImagePayload $p): StoredImage
     {
-        [$class, $originalKey] = self::target($entity);
+        [$class, $originalKey, , $column] = self::target($entity);
         $entities = $this->entityFactory->get($class);
         $current = $entities->get($id);
         if (empty($current)) {
             throw new WriteRejected(["{$entity} {$id} not found"]);
         }
-        $previous = (string) ($current->image ?? '');
+        $previous = (string) ($current->{$column} ?? '');
 
-        $base = $p->baseName !== '' ? $p->baseName : "{$entity}-{$id}";
-        [$name, $path] = $this->writeNew($this->rootDir . $this->config->get($originalKey), $base, $p, $previous);
+        $base = match (true) {
+            $p->baseName !== '' => $p->baseName,
+            $entity === 'product_image' => 'product-' . (int) $current->product_id,
+            default => "{$entity}-{$id}",
+        };
+        [$name, $path] = $this->writeNew($this->rootDir . $this->config->get($originalKey), $base, $p, $previous, $entities, $column);
 
         // The extender runs inside the try too: attach() gets no StoredImage when it throws, so it cannot clean up.
         try {
-            $entities->update($id, ['image' => $name]);
+            $entities->update($id, [$column => $name]);
 
             return ExtenderFacade::execute(__METHOD__, new StoredImage($name, $previous), func_get_args());
         } catch (\Throwable $e) {
@@ -178,18 +188,18 @@ class McpImageStore
      * Removes a replaced image and its resizes the way Image::deleteImage() does, unless a row of the
      * same entity still uses that name. Call only after the transaction that replaced it has committed.
      *
-     * @param string $entity post, category or brand
+     * @param string $entity post, category, brand or product_image
      */
     public function discardPrevious(string $entity, string $previous): void
     {
-        [$class, $originalKey, $resizedKey] = self::target($entity);
+        [$class, $originalKey, $resizedKey, $column] = self::target($entity);
         // The name comes from the database; one with a path part or a leading dot is not unlinked.
         if ($previous === '' || $previous !== basename($previous) || str_starts_with($previous, '.')) {
             ExtenderFacade::execute(__METHOD__, null, func_get_args());
 
             return;
         }
-        if ((int) $this->entityFactory->get($class)->count(['image' => $previous]) > 0) {
+        if ((int) $this->entityFactory->get($class)->count([$column => $previous]) > 0) {
             ExtenderFacade::execute(__METHOD__, null, func_get_args());
 
             return;
@@ -218,7 +228,7 @@ class McpImageStore
      * after a commit, the new one after a rollback. $write gets a callback that stores the image for
      * an entity id; it must call it inside its transaction, once the row exists.
      *
-     * @param string $entity post, category or brand
+     * @param string $entity post, category, brand or product_image
      * @param callable(\Closure(int): StoredImage): ItemResult $write
      */
     public function attach(string $entity, ImagePayload $p, callable $write): ItemResult
@@ -248,10 +258,58 @@ class McpImageStore
         return ExtenderFacade::execute(__METHOD__, $result, func_get_args());
     }
 
+    /**
+     * Finds the images row an agent means: $number counts from 1 in the order okay_product_get lists
+     * the images (by position); null means the main image, or the first one when none is marked.
+     *
+     * @return array{int, int} images row id and its number
+     * @throws WriteRejected
+     */
+    public function productImageRow(int $productId, ?int $number): array
+    {
+        $product = $this->entityFactory->get(ProductsEntity::class)->cols(['id', 'main_image_id'])->get($productId);
+        if (empty($product)) {
+            throw new WriteRejected(["product {$productId} not found"], $productId);
+        }
+        $ids = array_map(
+            static fn(object $row): int => (int) $row->id,
+            array_values((array) $this->entityFactory->get(ImagesEntity::class)->find(['product_id' => $productId, 'limit' => self::PRODUCT_IMAGES_LIMIT])),
+        );
+        if ($ids === []) {
+            throw new WriteRejected(["product {$productId} has no images; add them with okay_products_upsert"], $productId);
+        }
+        if ($number === null) {
+            $index = array_search((int) $product->main_image_id, $ids, true);
+            $number = $index === false ? 1 : $index + 1;
+        } elseif ($number > count($ids)) {
+            throw new WriteRejected(["image: product {$productId} has " . count($ids) . " image(s), there is no image {$number}"], $productId);
+        }
+
+        return ExtenderFacade::execute(__METHOD__, [$ids[$number - 1], $number], func_get_args());
+    }
+
+    /**
+     * Points the source record of an images row at the URL its new file came from, or drops it for
+     * an uploaded file, so okay_products_upsert recognises the URL and does not add it twice.
+     */
+    public function replaceProductImageSource(int $imageId, int $productId, ?string $url): void
+    {
+        $sources = $this->entityFactory->get(McpImageSourcesEntity::class);
+        $old = array_map(static fn(object $row): int => (int) $row->id, array_values((array) $sources->find(['image_id' => $imageId])));
+        if ($old !== []) {
+            $sources->delete($old);
+        }
+        if ($url !== null) {
+            $sources->add(['image_id' => $imageId, 'product_id' => $productId, 'url' => ImageUrlValidator::normalize($url)]);
+        }
+
+        ExtenderFacade::execute(__METHOD__, null, func_get_args());
+    }
+
     /** @return string|null the entity's current image name, null when the row does not exist */
     public function currentImage(string $entity, int $id): ?string
     {
-        [$class] = self::target($entity);
+        [$class, , , $column] = self::target($entity);
         $entities = $this->entityFactory->get($class);
         // CategoriesEntity::get() reads a per-request tree that may predate the caller's lock.
         if ($entities instanceof CategoriesEntity) {
@@ -259,7 +317,7 @@ class McpImageStore
         }
         $row = $entities->get($id);
 
-        return ExtenderFacade::execute(__METHOD__, empty($row) ? null : (string) ($row->image ?? ''), func_get_args());
+        return ExtenderFacade::execute(__METHOD__, empty($row) ? null : (string) ($row->{$column} ?? ''), func_get_args());
     }
 
     /** A committed write must not turn into an error because an old file could not be removed. */
@@ -280,24 +338,24 @@ class McpImageStore
         return substr((string) parse_url($normalized, PHP_URL_HOST) . (string) parse_url($normalized, PHP_URL_PATH), 0, 500);
     }
 
-    /** @return array{class-string, string, string} entity class, originals dir key, resized dir key */
+    /** @return array{class-string, string, string, string} entity class, originals dir key, resized dir key, name column */
     private static function target(string $entity): array
     {
-        return self::TARGETS[$entity] ?? throw new WriteRejected(['image entity must be post, category or brand']);
+        return self::TARGETS[$entity] ?? throw new WriteRejected(['image entity must be post, category, brand or product_image']);
     }
 
     /**
      * Same naming as Image::uploadImage() (name, name_1, name_2...), but created with 'x' so two
-     * writers cannot take one name. The entity's current name is skipped even when its file is
-     * gone: discardPrevious() of that name would otherwise unlink the new file.
+     * writers cannot take one name. A name some row still points at is skipped even when its file
+     * is gone: that row would show the new image, and discardPrevious() of it would unlink it.
      *
      * @return array{string, string} file name and full path
      */
-    private function writeNew(string $dir, string $base, ImagePayload $p, string $current): array
+    private function writeNew(string $dir, string $base, ImagePayload $p, string $current, object $entities, string $column): array
     {
         for ($n = 0; $n <= self::MAX_SUFFIX; $n++) {
             $name = ($n === 0 ? $base : "{$base}_{$n}") . '.' . $p->extension;
-            if ($name === $current) {
+            if ($name === $current || (int) $entities->count([$column => $name]) > 0) {
                 continue;
             }
             $path = $dir . $name;

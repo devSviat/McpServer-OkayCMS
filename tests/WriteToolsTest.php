@@ -753,7 +753,7 @@ class WriteToolsTest extends TestCase
             $this->assertTrue($tool->annotations()['destructiveHint'], $tool->name());
         }
         $this->assertSame(['okay_image_set', Scope::CATALOG_WRITE, ['products']], [$image->name(), $image->requiredScope(), $image->requiredPermissions()]);
-        $this->assertSame(['category', 'brand'], $image->inputSchema()['properties']['items']['items']['properties']['entity']['enum']);
+        $this->assertSame(['category', 'brand', 'product'], $image->inputSchema()['properties']['items']['items']['properties']['entity']['enum']);
         $this->assertSame(['okay_post_visibility_set', Scope::BLOG_PUBLISH, ['blog']], [$publish->name(), $publish->requiredScope(), $publish->requiredPermissions()]);
         $this->assertStringContainsString('public', $publish->description());
 
@@ -772,16 +772,19 @@ class WriteToolsTest extends TestCase
 
         $result = $tool->call(['items' => [
             ['entity' => 'category', 'id' => 6, 'url' => $url],
-            ['entity' => 'product', 'id' => 5, 'url' => $url],
+            ['entity' => 'product', 'id' => 5, 'image' => 0, 'url' => $url],
             ['entity' => 'post', 'id' => 5, 'url' => $url],
             ['entity' => 'brand', 'id' => 0, 'url' => $url],
             ['entity' => 'brand', 'id' => 1, 'url' => $url, 'visible' => true],
+            ['entity' => 'brand', 'id' => 1, 'image' => 1, 'url' => $url],
         ]], $this->principal([Scope::CATALOG_WRITE], ['products', 'brands']), $this->ctx());
 
-        $this->assertSame(['denied', 'error', 'error', 'error', 'error'], array_column($result->structured['results'], 'status'));
-        $this->assertStringContainsString('okay_products_upsert', implode(' ', $result->structured['results'][1]['errors']));
+        $this->assertSame(['denied', 'error', 'error', 'error', 'error', 'error'], array_column($result->structured['results'], 'status'));
+        $this->assertStringContainsString('image: must be a positive integer', implode(' ', $result->structured['results'][1]['errors']));
+        $this->assertStringContainsString('okay_post_upsert', implode(' ', $result->structured['results'][2]['errors']));
+        $this->assertStringContainsString('image: only for entity product', implode(' ', $result->structured['results'][5]['errors']));
         $this->assertSame(AuditEntry::STATUS_DENIED, $this->entries[0]->status);
-        $this->assertSame(['category', 'unknown', 'unknown', 'brand', 'brand'], array_map(static fn(AuditEntry $e): ?string => $e->entityType, $this->entries));
+        $this->assertSame(['category', 'product', 'unknown', 'brand', 'brand', 'brand'], array_map(static fn(AuditEntry $e): ?string => $e->entityType, $this->entries));
     }
 
     public function testPostUpsertRefusesTwoImageSourcesWithoutWriting(): void

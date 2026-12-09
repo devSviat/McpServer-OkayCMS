@@ -15,7 +15,9 @@ use Okay\Entities\BrandsEntity;
 use Okay\Entities\CategoriesEntity;
 use Okay\Entities\BlogCategoriesEntity;
 use Okay\Entities\BlogEntity;
+use Okay\Entities\ImagesEntity;
 use Okay\Entities\ProductsEntity;
+use Okay\Modules\Sviat\McpServer\Entities\McpImageSourcesEntity;
 use Okay\Modules\Sviat\McpServer\Helpers\McpAuditHelper;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogReader;
 use Okay\Modules\Sviat\McpServer\Helpers\McpBlogWriter;
@@ -91,7 +93,7 @@ class BlogWriteToolsDatabaseTest extends TestCase
         $blogReader = new McpBlogReader($this->entities, $this->languages, $config, 'https://shop.example');
 
         $this->root = sys_get_temp_dir() . '/mcp-blog-write-' . bin2hex(random_bytes(6)) . '/';
-        foreach (['original_blog_dir', 'resized_blog_dir', 'original_categories_dir', 'resized_categories_dir', 'original_brands_dir', 'resized_brands_dir'] as $key) {
+        foreach (['original_blog_dir', 'resized_blog_dir', 'original_categories_dir', 'resized_categories_dir', 'original_brands_dir', 'resized_brands_dir', 'original_images_dir', 'resized_images_dir'] as $key) {
             mkdir($this->root . $config->get($key), 0777, true);
         }
         $this->imageStore = $this->imageStore();
@@ -690,6 +692,139 @@ class BlogWriteToolsDatabaseTest extends TestCase
         $this->assertSame([], $names($this->principalFor([Scope::BLOG_WRITE], ['products', 'blog'])));
         $this->assertSame(['okay_blog_category_create'], $names($this->principalFor([Scope::BLOG_WRITE], ['products', 'blog', 'blog_categories'])));
     }
+
+    /**
+     * Рядки images товару з позиціями 1..n і файлами (оригінал + ресайз) для локальних імен.
+     *
+     * @param list<string> $filenames
+     * @return list<int> ids рядків у порядку позицій
+     */
+    private function productImages(int $product, array $filenames): array
+    {
+        $ids = [];
+        foreach ($filenames as $i => $filename) {
+            $ids[] = (int) $this->entities->get(ImagesEntity::class)->add(['product_id' => $product, 'filename' => $filename, 'position' => $i + 1]);
+            if (!str_contains($filename, '/')) {
+                $this->put('original_images_dir', $filename);
+                $this->put('resized_images_dir', preg_replace('/\.(\w+)$/', '.600x600.$1', $filename));
+                $this->put('resized_images_dir', preg_replace('/\.(\w+)$/', '.600x600.$1.webp', $filename));
+            }
+        }
+
+        return $ids;
+    }
+
+    private function imageRow(int $id): object
+    {
+        return $this->entities->get(ImagesEntity::class)->get($id);
+    }
+
+    public function testProductImageReplacesSecondImageInPlace(): void
+    {
+        [$first, $second] = $this->productImages($this->productA, ['a1.png', 'a2.png']);
+        $this->entities->get(ProductsEntity::class)->update($this->productA, ['main_image_id' => $first]);
+
+        $set = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'image' => 2, 'url' => 'https://cdn.example.com/new.png']);
+
+        $this->assertSame('updated', $set['status'], implode('; ', $set['errors']));
+        $this->assertSame($this->productA, $set['entity_id']);
+        $row = $this->imageRow($second);
+        $this->assertSame(['new.png', $this->productA, 2], [(string) $row->filename, (int) $row->product_id, (int) $row->position]);
+        $this->assertSame('a1.png', (string) $this->imageRow($first)->filename);
+        $this->assertSame($first, (int) $this->entities->get(ProductsEntity::class)->get($this->productA)->main_image_id);
+        $this->assertSame(['a1.png', 'new.png'], $this->files('original_images_dir'));
+        $this->assertSame(['a1.600x600.png', 'a1.600x600.png.webp'], $this->files('resized_images_dir'));
+        $this->assertSame(['image_number' => 2, 'previous' => 'a2.png'], array_intersect_key($set['changes'], ['image_number' => 1, 'previous' => 1]));
+
+        $audit = $this->pdo->fetchOne("SELECT status, entity_type, entity_id FROM {$this->prefix}sviat__mcp_audit WHERE tool = 'okay_image_set' ORDER BY id DESC LIMIT 1");
+        $this->assertSame(['ok', 'product', $this->productA], [$audit['status'], $audit['entity_type'], (int) $audit['entity_id']]);
+    }
+
+    public function testProductImageWithoutNumberReplacesMain(): void
+    {
+        [$first, $second] = $this->productImages($this->productA, ['a1.png', 'a2.png']);
+        $this->entities->get(ProductsEntity::class)->update($this->productA, ['main_image_id' => $second]);
+        [$onlyFirst] = $this->productImages($this->productB, ['b1.png', 'b2.png']);
+        $this->entities->get(ProductsEntity::class)->update($this->productB, ['main_image_id' => 0]);
+
+        $main = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'data_base64' => self::PNG, 'filename' => 'main.png']);
+        $noMain = $this->setImage(['entity' => 'product', 'id' => $this->productB, 'data_base64' => self::PNG, 'filename' => 'first.png']);
+
+        $this->assertSame('updated', $main['status'], implode('; ', $main['errors']));
+        $this->assertSame(['a1.png', 'main.png'], [(string) $this->imageRow($first)->filename, (string) $this->imageRow($second)->filename]);
+        $this->assertSame('updated', $noMain['status'], implode('; ', $noMain['errors']));
+        $this->assertSame('first.png', (string) $this->imageRow($onlyFirst)->filename);
+    }
+
+    public function testProductImageRefusedWithoutDownloadForMissingImage(): void
+    {
+        $this->productImages($this->productA, ['a1.png']);
+        $url = 'https://cdn.example.com/a.png';
+
+        $outOfRange = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'image' => 2, 'url' => $url]);
+        $zero = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'image' => 0, 'url' => $url]);
+        $noImages = $this->setImage(['entity' => 'product', 'id' => $this->productB, 'url' => $url]);
+        $missing = $this->setImage(['entity' => 'product', 'id' => 999999, 'url' => $url]);
+        $forCategory = $this->setImage(['entity' => 'brand', 'id' => 1, 'image' => 1, 'url' => $url]);
+
+        $this->assertSame(['error', 'error', 'error', 'error', 'error'], array_column([$outOfRange, $zero, $noImages, $missing, $forCategory], 'status'));
+        $this->assertStringContainsString('has 1 image', implode(' ', $outOfRange['errors']));
+        $this->assertStringContainsString('okay_products_upsert', implode(' ', $noImages['errors']));
+        $this->assertStringContainsString('not found', implode(' ', $missing['errors']));
+        $this->assertSame(0, $this->fetches);
+        $this->assertSame(['a1.png'], $this->files('original_images_dir'));
+    }
+
+    public function testProductImageReplacesARowThatStillHoldsAUrl(): void
+    {
+        [$row] = $this->productImages($this->productA, ['https://cdn.example.com/raw/x.jpg']);
+
+        $set = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'url' => 'https://cdn.example.com/y.png']);
+
+        $this->assertSame('updated', $set['status'], implode('; ', $set['errors']));
+        $this->assertSame('y.png', (string) $this->imageRow($row)->filename);
+        $this->assertSame(['y.png'], $this->files('original_images_dir'));
+    }
+
+    public function testProductImageDryRunWritesNothing(): void
+    {
+        [$row] = $this->productImages($this->productA, ['a1.png']);
+
+        $dry = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'image' => 1, 'url' => 'https://cdn.example.com/new.png'], dryRun: true);
+
+        $this->assertSame('dry_run', $dry['status'], implode('; ', $dry['errors']));
+        $this->assertSame('a1.png', (string) $this->imageRow($row)->filename);
+        $this->assertSame(['a1.png'], $this->files('original_images_dir'));
+        $this->assertSame(['a1.600x600.png', 'a1.600x600.png.webp'], $this->files('resized_images_dir'));
+    }
+
+    public function testProductImageKeepsAFileAnotherProductUses(): void
+    {
+        [$row] = $this->productImages($this->productA, ['shared.png']);
+        $this->entities->get(ImagesEntity::class)->add(['product_id' => $this->productB, 'filename' => 'shared.png', 'position' => 1]);
+
+        $set = $this->setImage(['entity' => 'product', 'id' => $this->productA, 'url' => 'https://cdn.example.com/own.png']);
+
+        $this->assertSame('updated', $set['status'], implode('; ', $set['errors']));
+        $this->assertSame('own.png', (string) $this->imageRow($row)->filename);
+        $this->assertSame(['own.png', 'shared.png'], $this->files('original_images_dir'));
+    }
+
+    public function testProductImageUpdatesSources(): void
+    {
+        [$first, $second] = $this->productImages($this->productA, ['a1.png', 'a2.png']);
+        $sources = $this->entities->get(McpImageSourcesEntity::class);
+        $sources->add(['image_id' => $first, 'product_id' => $this->productA, 'url' => 'https://old.example.com/a1.png']);
+        $sources->add(['image_id' => $second, 'product_id' => $this->productA, 'url' => 'https://old.example.com/a2.png']);
+
+        $this->setImage(['entity' => 'product', 'id' => $this->productA, 'image' => 1, 'url' => 'https://cdn.example.com/New.png?v=1']);
+        $this->setImage(['entity' => 'product', 'id' => $this->productA, 'image' => 2, 'data_base64' => self::PNG, 'filename' => 'file.png']);
+
+        $bySource = static fn(int $id): array => array_map(static fn(object $s): string => (string) $s->url, array_values((array) $sources->find(['image_id' => $id])));
+        $this->assertSame([ImageUrlValidator::normalize('https://cdn.example.com/New.png?v=1')], $bySource($first));
+        $this->assertSame([], $bySource($second));
+    }
+
 }
 
 /** Тригер ядра статичний, тож реєструється раз; кидає лише коли ввімкнено. */

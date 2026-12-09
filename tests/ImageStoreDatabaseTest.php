@@ -10,6 +10,8 @@ use Okay\Core\Translit;
 use Okay\Entities\BlogEntity;
 use Okay\Entities\BrandsEntity;
 use Okay\Entities\CategoriesEntity;
+use Okay\Entities\ImagesEntity;
+use Okay\Entities\ProductsEntity;
 use Okay\Modules\Sviat\McpServer\Helpers\McpImageStore;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\ImagePayload;
 use Okay\Modules\Sviat\McpServer\Mcp\Catalog\WriteRejected;
@@ -46,7 +48,7 @@ class ImageStoreDatabaseTest extends TestCase
         $this->entities = $locator->getService(EntityFactory::class);
 
         $this->root = sys_get_temp_dir() . '/mcp-image-store-' . bin2hex(random_bytes(6)) . '/';
-        foreach (['original_blog_dir', 'resized_blog_dir', 'original_categories_dir', 'resized_categories_dir', 'original_brands_dir', 'resized_brands_dir'] as $key) {
+        foreach (['original_blog_dir', 'resized_blog_dir', 'original_categories_dir', 'resized_categories_dir', 'original_brands_dir', 'resized_brands_dir', 'original_images_dir', 'resized_images_dir'] as $key) {
             mkdir($this->root . $this->config->get($key), 0777, true);
         }
 
@@ -233,5 +235,67 @@ class ImageStoreDatabaseTest extends TestCase
         $this->assertFileExists($this->path('original_brands_dir', 'brand.png'));
         $this->assertSame('cat.png', $this->entities->get(CategoriesEntity::class)->get($category)->image);
         $this->assertSame('brand.png', $this->entities->get(BrandsEntity::class)->get($brand)->image);
+    }
+
+    /** @return array{int, int} product id and its image row id with filename old.png */
+    private function productWithImage(string $url = 'mcpimg-product'): array
+    {
+        $product = (int) $this->entities->get(ProductsEntity::class)->add(['name' => 'Mcpimg product', 'url' => $url, 'visible' => 0]);
+        $row = (int) $this->entities->get(ImagesEntity::class)->add(['product_id' => $product, 'filename' => 'old.png', 'position' => 3]);
+
+        return [$product, $row];
+    }
+
+    public function testProductImageStoreKeepsRowAndReplacesFilename(): void
+    {
+        [$product, $row] = $this->productWithImage();
+        $this->put('original_images_dir', 'old.png');
+        $this->put('resized_images_dir', 'old.600x600.png');
+        $this->put('resized_images_dir', 'old.600x600.png.webp');
+        $store = $this->store();
+
+        $stored = $store->store('product_image', $row, $this->png());
+
+        $image = $this->entities->get(ImagesEntity::class)->get($row);
+        $this->assertSame(['photo.png', 'old.png'], [$stored->name, $stored->previous]);
+        $this->assertSame(['photo.png', $product, 3], [(string) $image->filename, (int) $image->product_id, (int) $image->position]);
+        $this->assertSame('photo.png', $store->currentImage('product_image', $row));
+        $this->assertFileExists($this->path('original_images_dir', 'photo.png'));
+
+        $store->discardPrevious('product_image', $stored->previous);
+
+        $this->assertFileDoesNotExist($this->path('original_images_dir', 'old.png'));
+        $this->assertFileDoesNotExist($this->path('resized_images_dir', 'old.600x600.png'));
+        $this->assertFileDoesNotExist($this->path('resized_images_dir', 'old.600x600.png.webp'));
+    }
+
+    public function testProductImageDiscardKeepsFileUsedByAnotherProduct(): void
+    {
+        [, $row] = $this->productWithImage();
+        $this->productWithImage('mcpimg-product-copy');
+        $this->put('original_images_dir', 'old.png');
+        $this->put('resized_images_dir', 'old.600x600.png');
+        $store = $this->store();
+
+        $store->discardPrevious('product_image', $store->store('product_image', $row, $this->png())->previous);
+
+        $this->assertFileExists($this->path('original_images_dir', 'old.png'));
+        $this->assertFileExists($this->path('resized_images_dir', 'old.600x600.png'));
+    }
+
+    public function testProductImageEmptyBaseNameUsesProductId(): void
+    {
+        [$product, $row] = $this->productWithImage();
+
+        $this->assertSame('product-' . $product . '.png', $this->store()->store('product_image', $row, $this->png(''))->name);
+    }
+
+    public function testProductImageSkipsANameAnotherRowStillPointsAt(): void
+    {
+        [, $row] = $this->productWithImage();
+        [$other] = $this->productWithImage('mcpimg-product-dangling');
+        $this->entities->get(ImagesEntity::class)->add(['product_id' => $other, 'filename' => 'photo.png', 'position' => 1]);
+
+        $this->assertSame('photo_1.png', $this->store()->store('product_image', $row, $this->png())->name);
     }
 }
