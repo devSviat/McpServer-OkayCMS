@@ -141,7 +141,8 @@ class McpCatalogFixer
             }
         }
 
-        if ($before === [] && $after === []) {
+        // Кожна гілка вище пише в $before і $after той самий ключ.
+        if ($before === []) {
             return new ItemResult($index, ItemResult::UNCHANGED, $productId, [], []);
         }
         $changes = $this->audit->diff($before, $after);
