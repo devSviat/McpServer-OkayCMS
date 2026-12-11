@@ -297,5 +297,5 @@ $env:OKAY_MCP_TOKEN = Get-Secret -Name OkayMcp -AsPlainText
 
 ### Сумісність
 
-Перевірено на стоку OkayCMS 4.5.3 (Smarty 4) і на форку (Smarty 5), PHP 8.5. Ядро й чужі модулі
+Перевірено на стоку OkayCMS 4.5.3 (Smarty 4) і на форку (Smarty 5), PHP 8.5. На форку CI ганяє тести ще й під PHP 8.6. Ядро й чужі модулі
 модуль не змінює.
