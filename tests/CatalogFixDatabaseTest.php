@@ -177,6 +177,15 @@ class CatalogFixDatabaseTest extends TestCase
         $this->assertSame([$this->categoryMain, $this->categoryThird], $this->categoryIds());
     }
 
+    public function testRemoveCategoryDropsCachedProductRoute(): void
+    {
+        $this->pdo->perform("INSERT INTO {$this->prefix}router_cache (url, slug_url, type) VALUES ('mcpfx-product', 'old-category/mcpfx-product', 'product')");
+
+        $this->assertSame('updated', $this->fix(['remove_categories' => [$this->categoryExtra]])->status);
+
+        $this->assertSame(0, (int) $this->pdo->fetchValue("SELECT COUNT(*) FROM {$this->prefix}router_cache WHERE type = 'product' AND url = 'mcpfx-product'"));
+    }
+
     public function testRemoveCategoryNotLinkedIsUnchangedAndDryRunWritesNothing(): void
     {
         $other = (int) $this->entities->get(CategoriesEntity::class)->add(['name' => 'Mcpfx other', 'url' => 'mcpfx-other', 'parent_id' => 0, 'visible' => 1]);
