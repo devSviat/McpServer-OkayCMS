@@ -1281,6 +1281,11 @@ class McpCatalogWriter
         $categories = $this->categoryObjects($categoryIds);
         $prepared = $this->productsHelper->prepareUpdateProductsCategories($product, $categories);
         $this->productsHelper->updateProductsCategories($product, $prepared);
+        // Адреса товару містить шлях головної категорії й береться з кешу маршрутів; адмінка
+        // скидає його при кожному збереженні товару, інакше лишилась би стара адреса (404).
+        /** @var RouterCacheEntity $routerCache */
+        $routerCache = $this->entityFactory->get(RouterCacheEntity::class);
+        $routerCache->deleteByUrl(RouterCacheEntity::TYPE_PRODUCT, (string) $product->url);
 
         ExtenderFacade::execute(__METHOD__, null, func_get_args());
     }

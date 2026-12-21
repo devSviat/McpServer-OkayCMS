@@ -558,6 +558,17 @@ class CatalogWriterDatabaseTest extends TestCase
         $this->assertSame(3, (int) $this->scalar("SELECT COUNT(*) FROM {$this->prefix}products_categories WHERE product_id = ?", [$this->productId]));
     }
 
+    public function testCategoryChangeDropsCachedProductRoute(): void
+    {
+        $url = (string) $this->scalar("SELECT url FROM {$this->prefix}products WHERE id = ?", [$this->productId]);
+        $this->pdo->perform("INSERT INTO {$this->prefix}router_cache (url, slug_url, type) VALUES (:url, :slug, 'product')", ['url' => $url, 'slug' => 'old-category/' . $url]);
+
+        $result = $this->writer->upsert(0, $this->input(productId: $this->productId, mainCategory: $this->categoryTwo), false);
+
+        $this->assertOk($result, ItemResult::UPDATED);
+        $this->assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM {$this->prefix}router_cache WHERE type = 'product' AND url = ?", [$url]));
+    }
+
     public function testCreateIsHidden(): void
     {
         $result = $this->writer->upsert(3, $this->input(
